@@ -67,8 +67,9 @@ export const TARIFAS_SUCURSAL = { fecha: "2026-11-05", porCp: {"1417":7887,"1437
 // Envíos al AMBA: van por Flex, con tarifa por cordón (CABA, GBA 1, 2 y 3). El cordón sale del código postal (aproximado por localidad).
 export const TARIFAS_AMBA = { caba: 5200, gba1: 5800, gba2: 5900, gba3: 7400 };
 const CORDONES = {
-  gba1: [[1600, 1609], [1636, 1643], [1650, 1658], [1672, 1685], [1700, 1712], [1751, 1754], [1766, 1774], [1822, 1836], [1868, 1883]],
-  gba2: [[1610, 1618], [1620, 1622], [1644, 1649], [1659, 1668], [1670, 1671], [1686, 1699], [1713, 1726], [1736, 1746], [1755, 1765], [1802, 1806], [1837, 1858], [1884, 1893]],
+  // Según el mapa de cordones de la logística (Buenos Aires Logística).
+  gba1: [[1600, 1609], [1636, 1643], [1650, 1658], [1672, 1688], [1700, 1714], [1751, 1754], [1766, 1774], [1822, 1836], [1868, 1875]], // V. López, S. Isidro, S. Martín, 3 de Febrero, Hurlingham, Ituzaingó, Morón, La Matanza norte, Lanús, Lomas, Avellaneda
+  gba2: [[1610, 1618], [1620, 1622], [1644, 1649], [1659, 1668], [1670, 1671], [1689, 1699], [1715, 1726], [1736, 1746], [1755, 1765], [1802, 1806], [1837, 1858], [1876, 1893]], // Tigre, S. Fernando, Malvinas, J. C. Paz, S. Miguel, Moreno, Merlo, La Matanza sur, Ezeiza, E. Echeverría, A. Brown, Quilmes, F. Varela, Berazategui
   // Tercer cordón y periferia que cubre Flex: Escobar (Garín, Maschwitz), Pilar (Del Viso, Derqui, Villa Rosa), Luján, Gral. Rodríguez,
   // Marcos Paz, Cañuelas, San Vicente, Pte. Perón (Guernica), La Plata, Berisso, Ensenada, Zárate y Campana.
   gba3: [[1619, 1619], [1623, 1635], [1669, 1669], [1727, 1735], [1747, 1750], [1807, 1821], [1859, 1867], [1894, 1929], [2800, 2806], [6700, 6706]],
