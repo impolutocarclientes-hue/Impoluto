@@ -237,7 +237,8 @@ test("Ventas sin el envío que pagó el cliente; solo se resta el envío gratis"
   assert.equal(M.tarifaSucursal("1429", "Ciudad Autónoma de Buenos Aires"), 5200);
   assert.equal(M.tarifaSucursal("1744", "Buenos Aires"), 5900); // Moreno
   assert.equal(M.tarifaSucursal("1900", "Buenos Aires"), 7400); // La Plata
-  assert.equal(M.tarifaSucursal("2800", "Buenos Aires"), 7887); // fuera del AMBA: zona 1 general
+  assert.equal(M.tarifaSucursal("2800", "Buenos Aires"), 7400); // Zárate: Flex, tercer cordón
+  assert.equal(M.tarifaSucursal("7130", "Buenos Aires"), 7887); // Chascomús: fuera de Flex, tarifa de Senyfull
 });
 
 test("Anuncios: Meta da el valor de compra en dólares; ROAS y ganancia en el mismo idioma", () => {

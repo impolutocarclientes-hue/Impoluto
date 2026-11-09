@@ -68,8 +68,10 @@ export const TARIFAS_SUCURSAL = { fecha: "2026-11-05", porCp: {"1417":7887,"1437
 export const TARIFAS_AMBA = { caba: 5200, gba1: 5800, gba2: 5900, gba3: 7400 };
 const CORDONES = {
   gba1: [[1600, 1609], [1636, 1643], [1650, 1658], [1672, 1685], [1700, 1712], [1751, 1754], [1766, 1774], [1822, 1836], [1868, 1883]],
-  gba2: [[1610, 1622], [1644, 1649], [1659, 1671], [1686, 1699], [1713, 1726], [1736, 1746], [1755, 1765], [1802, 1806], [1837, 1858], [1884, 1893]],
-  gba3: [[1623, 1635], [1727, 1735], [1747, 1750], [1807, 1821], [1859, 1867], [1894, 1929], [6700, 6706]],
+  gba2: [[1610, 1618], [1620, 1622], [1644, 1649], [1659, 1668], [1670, 1671], [1686, 1699], [1713, 1726], [1736, 1746], [1755, 1765], [1802, 1806], [1837, 1858], [1884, 1893]],
+  // Tercer cordón y periferia que cubre Flex: Escobar (Garín, Maschwitz), Pilar (Del Viso, Derqui, Villa Rosa), Luján, Gral. Rodríguez,
+  // Marcos Paz, Cañuelas, San Vicente, Pte. Perón (Guernica), La Plata, Berisso, Ensenada, Zárate y Campana.
+  gba3: [[1619, 1619], [1623, 1635], [1669, 1669], [1727, 1735], [1747, 1750], [1807, 1821], [1859, 1867], [1894, 1929], [2800, 2806], [6700, 6706]],
 };
 export function zonaAmba(cp, prov) {
   const c = Number(String(cp || "").replace(/\D/g, "").slice(0, 4));
