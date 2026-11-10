@@ -76,7 +76,8 @@ const CORDONES = {
 };
 export function zonaAmba(cp, prov) {
   const c = Number(String(cp || "").replace(/\D/g, "").slice(0, 4));
-  if (/ciudad aut|capital federal|caba/.test(String(prov || "").toLowerCase()) || (c >= 1000 && c <= 1499)) return "caba";
+  // Manda el código postal; la provincia solo si no hay código postal (hay clientes que ponen «CABA» viviendo en Avellaneda).
+  if ((c >= 1000 && c <= 1499) || (!c && /ciudad aut|capital federal|caba/.test(String(prov || "").toLowerCase()))) return "caba";
   for (const [z, rangos] of Object.entries(CORDONES)) if (rangos.some(([a, b]) => c >= a && c <= b)) return z;
   return null;
 }

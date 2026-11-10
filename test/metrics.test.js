@@ -316,3 +316,8 @@ test("conciliación: resta las devoluciones (Shopify y Mercado Pago)", () => {
   assert.equal(cc.shopify.vendido, 47990); assert.equal(cc.shopify.devoluciones, 47990); assert.equal(cc.shopify.total, 0);
   assert.equal(cc.mp.devoluciones, 47990); assert.equal(cc.mp.neto, 0);
 });
+
+test("Flex: manda el código postal sobre la provincia", () => {
+  assert.equal(M.zonaAmba("1870", "Ciudad Autónoma de Buenos Aires"), "gba1"); // Avellaneda
+  assert.equal(M.zonaAmba("", "Ciudad Autónoma de Buenos Aires"), "caba");
+});
