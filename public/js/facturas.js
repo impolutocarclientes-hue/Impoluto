@@ -2,7 +2,21 @@
 let H = null; // helpers de app.js: { api, toast, render, esc, money }
 const F = { facA: null, data: null, loading: false, sel: new Set(), confirm: false, emitiendo: false, csr: null, puntos: null, edit: false, err: null, anular: null, anulando: false, libroMes: null };
 
-export function initFacturas(helpers) { H = helpers; }
+export function initFacturas(helpers) {
+  H = helpers;
+  // Buscador de comprobantes: filtra las filas sin redibujar (así no se pierde lo que estás escribiendo).
+  document.addEventListener("input", (e) => {
+    if (!e.target || e.target.id !== "fa-buscar") return;
+    F.buscar = e.target.value;
+    filtrarComprobantes();
+  });
+}
+function filtrarComprobantes() {
+  const q = String(F.buscar || "").toLowerCase().replace(/[#\s]/g, "");
+  let n = 0;
+  document.querySelectorAll("tr[data-q]").forEach((tr) => { const ok = !q || tr.dataset.q.includes(q); tr.style.display = ok ? "" : "none"; if (ok) n++; });
+  const c = document.getElementById("fa-cuenta"); if (c) c.textContent = q ? `${n} encontrado${n === 1 ? "" : "s"}` : "";
+}
 export async function cargarFacturas(force) {
   if (F.loading || (F.data && !force)) return;
   F.loading = true;
@@ -133,7 +147,7 @@ export function viewFacturas() {
   h += `</section>`;
 
   // Comprobantes emitidos (facturas, anuladas y notas de crédito)
-  const em = d.facturas.filter((f) => f.estado === "emitida" || f.estado === "anulada");
+  const em = d.facturas.filter((f) => f.estado === "emitida" || f.estado === "anulada").sort((a, b) => b.fecha.localeCompare(a.fecha) || String(b.at || "").localeCompare(String(a.at || "")) || (b.nro - a.nro));
   const aAnularIds = new Set((d.aAnular || []).map((x) => x.orderId));
   const acciones = (f) => {
     const pdf = `<a class="ctl" href="/api/factura?pdf=${encodeURIComponent(f.clave)}" target="_blank" rel="noopener" style="text-decoration:none">PDF</a>`;
@@ -147,13 +161,14 @@ export function viewFacturas() {
   const estadoTxt = (f) => (esNC(f) ? `Anula la ${f.asociado ? letraDe(f.asociado.tipo) + " " + nro(f.asociado) : "factura"}` : f.estado === "anulada" ? `<span class="down">Anulada</span>` : f.receptor ? `<span class="muted small">${esc(f.receptor.razon)}</span>` : "");
   const meses = [...new Set(em.map((f) => f.fecha.slice(0, 6)))].sort().reverse();
   if (!F.libroMes || !meses.includes(F.libroMes)) F.libroMes = meses[0] || null;
-  h += `<section class="block"><div class="bh"><h2>Comprobantes emitidos</h2>${meses.length ? `<div class="actions"><select class="in" data-fact-mes>${meses.map((m) => `<option value="${m}" ${m === F.libroMes ? "selected" : ""}>${m.slice(4, 6)}/${m.slice(0, 4)}</option>`).join("")}</select><button class="ctl" data-fact="libro">Libro IVA Ventas (Excel)</button></div>` : ""}</div>`;
+  h += `<section class="block"><div class="bh"><h2>Comprobantes emitidos</h2><span class="note">${em.length} en total</span>${em.length ? `<input class="in" id="fa-buscar" type="search" placeholder="Buscar por pedido, número o cliente" value="${esc(F.buscar || "")}" style="width:240px"><span class="note" id="fa-cuenta"></span>` : ""}${meses.length ? `<div class="actions"><select class="in" data-fact-mes>${meses.map((m) => `<option value="${m}" ${m === F.libroMes ? "selected" : ""}>${m.slice(4, 6)}/${m.slice(0, 4)}</option>`).join("")}</select><button class="ctl" data-fact="libro">Libro IVA Ventas (Excel)</button></div>` : ""}</div>`;
   h += em.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Comprobante</th><th>Pedido</th><th>Fecha</th><th class="r">Total</th><th>Estado</th><th>CAE</th><th></th></tr></thead><tbody>
-    ${em.slice(0, 300).map((f) => `<tr><td>${esc(nombre(f))}</td><td>${esc(f.pedido)}</td><td>${esc(fch(f.fecha))}</td><td class="r">${esNC(f) ? "−" : ""}${money(f.total)}</td><td>${estadoTxt(f)}</td><td><code>${esc(f.cae)}</code></td>
+    ${em.map((f) => `<tr data-q="${esc([f.pedido, nombre(f), nro(f), f.receptor && f.receptor.razon, f.receptor && f.receptor.cuit, f.cae].filter(Boolean).join(" ").toLowerCase().replace(/[#\s]/g, ""))}"><td>${esc(nombre(f))}</td><td>${esc(f.pedido)}</td><td>${esc(fch(f.fecha))}</td><td class="r">${esNC(f) ? "−" : ""}${money(f.total)}</td><td>${estadoTxt(f)}</td><td><code>${esc(f.cae)}</code></td>
       <td class="r" style="white-space:nowrap">${acciones(f)}</td></tr>`).join("")}</tbody></table></div>
     <p class="note">«Anular» hace una nota de crédito por el total en ARCA: sirve para una factura mal hecha o una devolución. Si el pedido sigue pagado, vuelve a aparecer en «Para facturar».</p>` : `<div class="card empty">Todavía no emitiste comprobantes.</div>`;
   h += `</section>`;
   h += mailCard(d) + ajustes(d);
+  if (F.buscar) setTimeout(filtrarComprobantes, 0); // después de redibujar, mantener la búsqueda
   return h + "</div>";
 }
 
