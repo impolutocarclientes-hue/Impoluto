@@ -126,8 +126,8 @@ export function viewFacturas() {
     h += `<div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:28px"><input type="checkbox" data-fact-all ${F.sel.size === fact.length ? "checked" : ""}></th><th>Pedido</th><th>Fecha</th><th class="r">Total</th><th></th></tr></thead><tbody>
       ${fact.map((p) => `<tr><td><input type="checkbox" data-fact-sel="${esc(p.id)}" ${F.sel.has(p.id) ? "checked" : ""}></td><td>${esc(p.n)}</td><td>${esc(fecha(p.c))}</td><td class="r">${money(p.total)}</td><td class="r"><button class="ctl" data-fact="facA" data-id="${esc(p.id)}" ${listo ? "" : "disabled"} title="Para un cliente responsable inscripto o monotributista que te pide factura con su CUIT">Factura A</button></td></tr>`).join("")}</tbody></table></div>
       <div class="actions" style="margin-top:10px;align-items:flex-end">${inputFecha("faFechaB", d, 6, F.confirm)}
-      ${F.confirm ? `<button class="ctl pri" data-fact="emitir" ${F.emitiendo ? "disabled" : ""}>${F.emitiendo ? "Emitiendo…" : `Sí, emitir ${Math.min(F.sel.size, 10)} factura${F.sel.size === 1 ? "" : "s"} con fecha ${(F.faFechaB || hoyISO()).split("-").reverse().join("/")}`}</button><button class="ctl" data-fact="cancelar">Cancelar</button><span class="note">Una factura emitida no se borra: si hay que corregirla se hace una nota de crédito.</span>`
-      : `<button class="ctl pri" data-fact="pre-emitir" ${listo && F.sel.size ? "" : "disabled"}>Emitir ${F.sel.size || ""} factura${F.sel.size === 1 ? "" : "s"}</button><span class="note">${F.sel.size > 10 ? "Se emiten de a 10 por vez." : "Factura B a consumidor final" + (a.alicuota ? ", IVA " + a.alicuota.replace(".", ",") + " %" : "") + "."}</span>`}</div>`;
+      ${F.confirm ? `<button class="ctl pri" data-fact="emitir" ${F.emitiendo ? "disabled" : ""}>${F.emitiendo ? "Emitiendo… " + (F.progreso || "") : `Sí, emitir ${F.sel.size} factura${F.sel.size === 1 ? "" : "s"} con fecha ${(F.faFechaB || hoyISO()).split("-").reverse().join("/")}`}</button><button class="ctl" data-fact="cancelar">Cancelar</button><span class="note">Una factura emitida no se borra: si hay que corregirla se hace una nota de crédito.</span>`
+      : `<button class="ctl pri" data-fact="pre-emitir" ${listo && F.sel.size ? "" : "disabled"}>Emitir ${F.sel.size || ""} factura${F.sel.size === 1 ? "" : "s"}</button><span class="note">${F.sel.size > 10 ? "Se emiten todas juntas (por dentro van de a 10). " : ""}${"Factura B a consumidor final" + (a.alicuota ? ", IVA " + a.alicuota.replace(".", ",") + " %" : "") + "."}</span>`}</div>`;
   } else h += `<div class="card empty">No hay pedidos pagados sin factura.</div>`;
   if (noFact.length) h += `<p class="note">No se pueden facturar todavía: ${noFact.map((p) => `${esc(p.n)} (${esc(p.motivo)})`).join(" · ")}</p>`;
   h += `</section>`;
@@ -194,13 +194,23 @@ export async function onFactClick(e) {
     else if (act === "ver-desde") { await post({ action: "config", desde: document.getElementById("fa-ver-desde").value || null }); F.sel = new Set(); await cargarFacturas(true); }
     else if (act === "cancelar") { F.confirm = false; render(); }
     else if (act === "emitir") {
+      // Todas las seleccionadas de una: se mandan a ARCA en tandas de 10 (lo que aguanta cada pedido al servidor).
       F.emitiendo = true; render();
-      const ids = [...F.sel].slice(0, 10);
-      const r = await post({ action: "emitir", ids, fecha: F.faFechaB || null });
-      const ok = r.resultados.filter((x) => x.ok && !x.ya), mal = r.resultados.filter((x) => !x.ok);
-      const mailMal = ok.filter((x) => typeof x.mail === "string");
-      ok.forEach((x) => F.sel.delete(x.id));
-      toast(`${ok.length} factura${ok.length === 1 ? "" : "s"} emitida${ok.length === 1 ? "" : "s"}${mal.length ? ` · ${mal.length} con error: ${mal[0].error}` : ""}${mailMal.length ? ` · email: ${mailMal[0].mail}` : ""}`);
+      const ids = [...F.sel], total = ids.length;
+      let ok = 0, mal = null, mailMal = null;
+      for (let i = 0; i < ids.length; i += 10) {
+        F.progreso = `${ok} de ${total}`; render();
+        let r;
+        try { r = await post({ action: "emitir", ids: ids.slice(i, i + 10), fecha: F.faFechaB || null }); }
+        catch (e) { mal = e.message || "no se pudo conectar"; break; }
+        const bien = r.resultados.filter((x) => x.ok), err = r.resultados.filter((x) => !x.ok);
+        bien.forEach((x) => F.sel.delete(x.id));
+        ok += bien.filter((x) => !x.ya).length;
+        mailMal = mailMal || (bien.find((x) => typeof x.mail === "string") || {}).mail || null;
+        if (err.length) { mal = err[0].error; break; } // ante un error se frena: no sigue emitiendo a ciegas
+      }
+      F.progreso = null;
+      toast(`${ok} factura${ok === 1 ? "" : "s"} emitida${ok === 1 ? "" : "s"}${mal ? ` · se frenó por un error: ${mal}` : ""}${mailMal ? ` · email: ${mailMal}` : ""}`);
       F.emitiendo = false; F.confirm = false; await cargarFacturas(true);
     } else if (act === "facA") { F.facA = t.dataset.id; F.confirmA = false; F.aDatos = null; render(); window.scrollTo(0, 0); }
     else if (act === "facA-no") { F.facA = null; F.confirmA = false; render(); }
