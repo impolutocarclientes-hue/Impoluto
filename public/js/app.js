@@ -577,7 +577,7 @@ function itemsCalc(v, r) {
   const its = calcItems(v);
   const num = (x) => esc(String(x ?? "").replace(".", ","));
   return `<div class="c2-items"><div class="c2-ith"><span>Qué lleva la venta</span><span>Cant.</span><span>Costo c/u</span><span>¿Factura A? ${tip("Solo lo que tiene Factura A te da crédito de IVA. Ej.: el producto sin factura y los regalos con factura.")}</span><span></span></div>
-    ${its.map((x, i) => `<div class="c2-it"><input class="c2-itn" data-calci="${i}" data-k="nombre" value="${esc(x.nombre || "")}" placeholder="Producto o regalo">
+    ${its.map((x, i) => `<div class="c2-it"><input class="c2-itn" type="text" data-calci="${i}" data-k="nombre" value="${esc(x.nombre || "")}" placeholder="Escribí el nombre" onfocus="this.select()">
       <div class="c2-in sm"><input type="text" inputmode="numeric" data-calci="${i}" data-k="cant" value="${num(x.cant)}"></div>
       <div class="c2-in sm"><em>$</em><input type="text" inputmode="decimal" data-calci="${i}" data-k="costo" value="${num(x.costo)}"></div>
       <div class="c2-seg sm"><button data-calcif="${i}" data-val="1" aria-pressed="${!!x.factura}">Sí</button><button data-calcif="${i}" data-val="0" aria-pressed="${!x.factura}">No</button></div>
@@ -1030,7 +1030,7 @@ document.addEventListener("click", async (e) => {
   if (d.calcreg) { S.calcReg = d.calcreg; return render(); }
   if (d.calcb) { setCalc(d.calcb, d.val === "1"); return; }
   if (d.calcif !== undefined) { setItems((its) => { its[Number(d.calcif)].factura = d.val === "1"; }); render(); return; }
-  if (d.calcadd !== undefined) { setItems((its) => its.push({ nombre: "Regalo", cant: 1, costo: 0, factura: false })); render(); return; }
+  if (d.calcadd !== undefined) { setItems((its) => its.push({ nombre: "", cant: 1, costo: 0, factura: false })); render(); return; }
   if (d.calcdel !== undefined) { setItems((its) => { if (its.length > 1) its.splice(Number(d.calcdel), 1); }); render(); return; }
   if (d.costb) { saveCostos({ [d.costb]: d.val === "1" }); return render(); }
   if (d.mpmodo) { const v = d.mpmodo; saveCostos(v === "si" ? { mpModo: v, mpCuotas: true, mpPctCuotas: 17, mpPctSin: 7 } : v === "no" ? { mpModo: v, mpCuotas: false, mpPctSin: 7 } : { mpModo: v, mpCuotas: false }); return render(); }

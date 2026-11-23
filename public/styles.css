@@ -248,7 +248,9 @@ code { font-size: 12px; }
 .c2-ith, .c2-it { display: grid; grid-template-columns: minmax(0, 1fr) 64px 118px 96px 26px; gap: 8px; align-items: center; }
 .c2-ith { font-size: 10.5px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--c2-mute); font-weight: 700; padding: 6px 0; }
 .c2-it { padding: 6px 0; border-top: 1px solid var(--c2-line); }
-.c2-itn { all: unset; font-size: 14.5px; border-bottom: 1px dashed #3a3a42; padding: 4px 2px; min-width: 0; }
+.c2-itn { all: unset; box-sizing: border-box; width: 100%; min-width: 0; font-size: 14.5px; padding: 8px 10px; border-radius: 10px; border: 1px solid #3a3a42; background: linear-gradient(rgba(0, 0, 0, .35), rgba(246, 230, 200, .035)); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .5); color: var(--c2-txt); cursor: text; }
+.c2-itn:focus { border-color: rgba(241, 232, 214, .6); }
+.c2-itn::placeholder { color: var(--c2-mute); }
 .c2-in.sm { width: auto; padding: 0 8px; } .c2-in.sm input { font-size: 14px; padding: 6px 0; }
 .c2-seg.sm button { padding: 5px 9px; font-size: 12px; }
 .c2-del { all: unset; cursor: pointer; color: var(--c2-mute); font-size: 18px; text-align: center; } .c2-del[disabled] { opacity: .25; cursor: default; }
