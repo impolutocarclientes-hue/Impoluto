@@ -49,3 +49,12 @@ test("envío que paga el comprador: crédito de IVA y también IVA de venta, IIB
   assert.ok(Math.abs(con.ri.totalIvaVenta - sin.ri.totalIvaVenta - 2100) < 1e-6);
   assert.ok(con.ri.totalIvaCompra > sin.ri.totalIvaCompra + 2100 - 1e-6);
 });
+
+test("pack con regalos: el IVA de compra sale solo de las líneas con Factura A", () => {
+  const items = [{ nombre: "Restaurador", cant: 2, costo: 4600, factura: false }, { nombre: "Pad", cant: 2, costo: 500, factura: true }, { nombre: "E-book", cant: 1, costo: 0, factura: false }];
+  const r = calcular({ ...base, items });
+  assert.equal(r.costoProducto, 10200);
+  assert.ok(Math.abs(r.iva.producto - (1000 / 1.21) * 0.21) < 1e-9);
+  const sinItems = calcular({ ...base, costoProducto: 10200, ivaProducto: false });
+  assert.ok(Math.abs(r.ri.totalIvaCompra - sinItems.ri.totalIvaCompra - (1000 / 1.21) * 0.21) < 1e-9);
+});

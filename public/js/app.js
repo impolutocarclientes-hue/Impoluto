@@ -571,6 +571,21 @@ function viewGastos() {
 
 // ---------- Calculadora ----------
 function calcState() { return { ...CALC_DEFAULTS, tc: nn(cfg().dolar) || CALC_DEFAULTS.tc, ...(S.calcCur || {}) }; }
+// Lo que lleva la venta, línea por línea (producto y regalos), cada una con su costo y si te dan Factura A.
+const calcItems = (v) => (Array.isArray(v.items) && v.items.length ? v.items : [{ nombre: "Producto", cant: 1, costo: nn(v.costoProducto), factura: !!v.ivaProducto }]);
+function itemsCalc(v, r) {
+  const its = calcItems(v);
+  const num = (x) => esc(String(x ?? "").replace(".", ","));
+  return `<div class="c2-items"><div class="c2-ith"><span>Qué lleva la venta</span><span>Cant.</span><span>Costo c/u</span><span>¿Factura A? ${tip("Solo lo que tiene Factura A te da crédito de IVA. Ej.: el producto sin factura y los regalos con factura.")}</span><span></span></div>
+    ${its.map((x, i) => `<div class="c2-it"><input class="c2-itn" data-calci="${i}" data-k="nombre" value="${esc(x.nombre || "")}" placeholder="Producto o regalo">
+      <div class="c2-in sm"><input type="text" inputmode="numeric" data-calci="${i}" data-k="cant" value="${num(x.cant)}"></div>
+      <div class="c2-in sm"><em>$</em><input type="text" inputmode="decimal" data-calci="${i}" data-k="costo" value="${num(x.costo)}"></div>
+      <div class="c2-seg sm"><button data-calcif="${i}" data-val="1" aria-pressed="${!!x.factura}">Sí</button><button data-calcif="${i}" data-val="0" aria-pressed="${!x.factura}">No</button></div>
+      <button class="c2-del" data-calcdel="${i}" title="Sacar" ${its.length === 1 ? "disabled" : ""}>×</button></div>`).join("")}
+    <div class="c2-row" style="border-top:0"><div class="c2-l"><button class="ctl" data-calcadd>+ Agregar producto o regalo</button></div><div class="c2-r"><span data-out="itemsTot"><span class="c2-val">${ars(r.costoProducto)}</span><small class="c2-sub">IVA a favor ${ars(r.iva.producto)}</small></span></div></div></div>`;
+}
+function setItems(fn) { const v = calcState(); const its = calcItems(v).map((x) => ({ ...x })); fn(its); S.calcCur = { ...v, items: its }; S.calcTouched = true; saveCalc(); }
+
 function viewCalc() {
   const v = calcState();
   const r = calcular(v);
@@ -590,8 +605,7 @@ function viewCalc() {
     row("Dólar (T.C. USD)", `<a href="#" data-act="dolarhoy">Usar el dólar de ARQ de hoy</a>`, inp("tc", "$"), "El dólar de hoy: pasa el CPA a pesos.") +
     row("Transferencia con 10% off", "", seg("transferencia", "Sí", "No"), "¿Tu tienda cobra por transferencia con 10 % off?"))}
   ${card("Costos del producto",
-    row("Costo del producto", "Lo que le pagás al proveedor", inp("costoProducto", "$"), "Lo que te cobra el fabricante por lo que lleva la venta.") +
-    row("¿Te da factura A?", out("ivaProd", "IVA " + ars(r.iva.productoSiTuviera)), seg("ivaProducto", "Sí", "No"), "Réplicas y sin factura: No.") +
+    itemsCalc(v, r) +
     row("Insumos / armado", "Caja, etiqueta y armado", inp("insumos", "$")) +
     row("¿El armado te da factura?", out("ivaIns", "IVA " + ars(r.iva.empaquetajeSiTuviera)), seg("ivaInsumos", "Sí", "No")))}
   ${card("Envío y publicidad",
@@ -997,7 +1011,7 @@ document.addEventListener("focusout", () => setTimeout(() => { if (S.dirty) rend
 // ============ eventos ============
 document.addEventListener("click", async (e) => {
   if (await onFactClick(e)) return;
-  const t = e.target.closest("[data-nav],[data-sub],[data-preset],[data-cur],[data-act],[data-open],[data-adsdays],[data-adsgroup],[data-impmes],[data-socr],[data-gmes],[data-cfgsub],[data-calcb],[data-calcreg],[data-esc],[data-escdel],[data-costb],[data-costv],[data-mpmodo],[data-fijoadd],[data-fijodel],[data-stk],[data-vfil]");
+  const t = e.target.closest("[data-nav],[data-sub],[data-preset],[data-cur],[data-act],[data-open],[data-adsdays],[data-adsgroup],[data-impmes],[data-socr],[data-gmes],[data-cfgsub],[data-calcb],[data-calcreg],[data-esc],[data-escdel],[data-costb],[data-costv],[data-calcif],[data-calcadd],[data-calcdel],[data-mpmodo],[data-fijoadd],[data-fijodel],[data-stk],[data-vfil]");
   const cp = e.target.closest("[data-copy]");
   if (cp) { e.preventDefault(); navigator.clipboard.writeText(cp.dataset.copy).then(() => toast("Copiado"), () => toast("No se pudo copiar")); return; }
   if (!t) return;
@@ -1015,6 +1029,9 @@ document.addEventListener("click", async (e) => {
   if (d.gmes) { S.gastosMes = d.gmes; return render(); }
   if (d.calcreg) { S.calcReg = d.calcreg; return render(); }
   if (d.calcb) { setCalc(d.calcb, d.val === "1"); return; }
+  if (d.calcif !== undefined) { setItems((its) => { its[Number(d.calcif)].factura = d.val === "1"; }); render(); return; }
+  if (d.calcadd !== undefined) { setItems((its) => its.push({ nombre: "Regalo", cant: 1, costo: 0, factura: false })); render(); return; }
+  if (d.calcdel !== undefined) { setItems((its) => { if (its.length > 1) its.splice(Number(d.calcdel), 1); }); render(); return; }
   if (d.costb) { saveCostos({ [d.costb]: d.val === "1" }); return render(); }
   if (d.mpmodo) { const v = d.mpmodo; saveCostos(v === "si" ? { mpModo: v, mpCuotas: true, mpPctCuotas: 17, mpPctSin: 7 } : v === "no" ? { mpModo: v, mpCuotas: false, mpPctSin: 7 } : { mpModo: v, mpCuotas: false }); return render(); }
   if (d.costv) { saveCostos({ [d.costv]: isNaN(Number(d.val)) ? d.val : Number(d.val) }); return render(); }
@@ -1094,6 +1111,11 @@ function setCalc(k, v) { S.calcCur = { ...calcState(), [k]: v }; S.calcTouched =
 
 document.addEventListener("input", (e) => {
   const t = e.target, d = t.dataset;
+  if (d.calci !== undefined) {
+    const k = d.k; let val = t.value;
+    if (k !== "nombre") { let raw = val.trim().replace(/[$\s]/g, ""); if (raw.includes(",")) raw = raw.replace(/\./g, "").replace(",", "."); else if (/^\d{1,3}(\.\d{3})+$/.test(raw)) raw = raw.replace(/\./g, ""); val = raw === "" ? 0 : Number(raw); if (!Number.isFinite(val)) return; }
+    setItems((its) => { its[Number(d.calci)][k] = val; }); refreshCalc(); return;
+  }
   if (d.calc) {
     let raw = t.value.trim().replace(/[$\s]/g, "");
     if (raw.includes(",")) raw = raw.replace(/\./g, "").replace(",", ".");          // 1.670,5 → 1670.5

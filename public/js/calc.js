@@ -15,13 +15,17 @@ export const CALC_DEFAULTS = {
 
 export function calcular(input) {
   const e = { ...CALC_DEFAULTS, ...input };
-  const a = num(e.tc), o = !!e.transferencia, r = num(e.costoProducto), s = num(e.insumos), i = num(e.envio),
+  // Lo que lleva cada venta, línea por línea (producto + regalos): cada una con su costo y si tiene Factura A.
+  // Sin líneas, se usa el costo único de producto como siempre.
+  const items = Array.isArray(e.items) && e.items.length ? e.items.map((x) => ({ nombre: x.nombre || "", cant: num(x.cant), costo: num(x.costo), factura: !!x.factura })) : null;
+  const a = num(e.tc), o = !!e.transferencia, r = items ? items.reduce((t, x) => t + x.cant * x.costo, 0) : num(e.costoProducto), s = num(e.insumos), i = num(e.envio),
     c = num(e.cpaUsd), l = num(e.comision) / 100, d = num(e.iibb) / 100, u = num(e.facturado) / 100, m = num(e.precio);
   // Envío que paga el comprador: entra en la factura (IVA de venta, IIBB y comisión de cobro lo incluyen) y la
   // logística te lo cobra con factura (crédito de IVA). La plata va y viene: no es ingreso ni costo.
   const sc = num(e.envioComprador), hs = (sc / 1.21) * 0.21;
 
-  const p = (r / 1.21) * 0.21, b = e.ivaProducto ? p : 0;           // IVA producto
+  const conFactura = items ? items.filter((x) => x.factura).reduce((t, x) => t + x.cant * x.costo, 0) : (e.ivaProducto ? r : 0);
+  const p = (r / 1.21) * 0.21, b = (conFactura / 1.21) * 0.21;      // IVA producto (solo de lo que tiene Factura A)
   const x = (s / 1.21) * 0.21, f = e.ivaInsumos ? x : 0;            // IVA empaquetaje
   const h = (i / 1.21) * 0.21;                                      // IVA envío (siempre factura)
   const v = c * a;                                                  // CPA objetivo en pesos
@@ -45,6 +49,7 @@ export function calcular(input) {
 
   return {
     cpaArs: v,
+    costoProducto: r, items: items ? items.map((x) => ({ ...x, total: x.cant * x.costo, iva: x.factura ? (x.cant * x.costo / 1.21) * 0.21 : 0 })) : null,
     iva: { producto: b, productoSiTuviera: p, empaquetaje: f, empaquetajeSiTuviera: x, envio: h, envioComprador: hs, comisiones: g },
     totalCostos: N,
     ri: {
