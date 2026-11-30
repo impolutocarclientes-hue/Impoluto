@@ -796,8 +796,14 @@ export function saldoCaja(ctx, hoy, saldoInicial = 0, CAJA = "Caja Impoluto") {
 
 // ---------- Impuestos del mes ----------
 export function impuestosMes(ctx, mes /* AAAA-MM */) {
-  const cfg = costosCfg(ctx.costos);
   const from = mes + "-01", to = mes + "-" + String(daysInMonth(from)).padStart(2, "0");
+  return { ...impuestosRango(ctx, from, to), mes };
+}
+
+// Lo mismo para cualquier rango de días (desde–hasta, inclusive).
+export function impuestosRango(ctx, from, to) {
+  const cfg = costosCfg(ctx.costos);
+  const mes = from.slice(0, 7);
   const r = resumen(ctx, from, to);
   const ivaDeGasto = (g) => (g.facturaA ? n(g.monto) - n(g.monto) / 1.21 : 0);
   const gastosMes = (ctx.gastos || []).filter((g) => g.fecha >= from && g.fecha <= to);

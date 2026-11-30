@@ -514,23 +514,27 @@ function viewCaja() {
 function viewImpuestos() {
   const meses = []; let m = today.slice(0, 7);
   for (let i = 0; i < 6; i++) { meses.push(m); const d = M.addDays(m + "-01", -1); m = d.slice(0, 7); }
-  const t = M.impuestosMes(ctx(), S.impMes);
+  const rango = S.impFrom && S.impTo;
+  const t = rango ? M.impuestosRango(ctx(), S.impFrom, S.impTo) : M.impuestosMes(ctx(), S.impMes);
+  const titulo = rango ? (S.impFrom === S.impTo ? shortDate(S.impFrom) : shortDate(S.impFrom) + " al " + shortDate(S.impTo)) : monthName(S.impMes);
   const ri = t.regimen !== "mono";
-  let h = `<div class="bar2"><div class="chips">${meses.map((x) => `<button class="chip" data-impmes="${x}" aria-pressed="${S.impMes === x}">${esc(monthName(x))}</button>`).join("")}</div><button class="ctl" data-act="csv-imp">Exportar para el contador (CSV)</button></div><div class="content">`;
+  let h = `<div class="bar2"><div class="chips">${meses.map((x) => `<button class="chip" data-impmes="${x}" aria-pressed="${!rango && S.impMes === x}">${esc(monthName(x))}</button>`).join("")}</div>
+    <div class="actions"><span class="muted small">Desde</span><input class="in" type="date" id="imp-desde" value="${esc(t.from)}" max="${today}" style="width:150px"><span class="muted small">hasta</span><input class="in" type="date" id="imp-hasta" value="${esc(t.to > today ? today : t.to)}" max="${today}" style="width:150px"><button class="ctl" data-act="imp-rango">Ver</button></div>
+    <button class="ctl" data-act="csv-imp">Exportar para el contador (CSV)</button></div><div class="content">`;
   const rows = ri ? [
-    ["Ventas del mes (con IVA)", t.ventas, ""],
+    [(rango ? "Ventas del período" : "Ventas del mes") + " (con IVA)", t.ventas, ""],
     ["IVA de venta (21 % contenido)", t.debitoTotal, "(Ventas + envíos que pagó el cliente) ÷ 1,21 × 0,21."],
     [`Beneficio de IVA (${nn(cfg().beneficioIva)} %)`, -t.beneficio, "La parte del IVA de venta que no pagás por el beneficio."],
     ["IVA de venta que pagás", t.debito, ""],
     ["IVA de comisiones (Mercado Pago)", -t.creditoComisiones, "Te lo facturan: lo descontás."],
     ["IVA de envíos (Andreani)", -t.creditoEnvios, "Envíos gratis y los que pagó el cliente: vienen con factura."],
-    ["IVA de gastos con Factura A", -t.creditoGastos, "Sale de los gastos que cargaste con Factura A en este mes."],
+    ["IVA de gastos con Factura A", -t.creditoGastos, "Sale de los gastos que cargaste con Factura A en " + (rango ? "estas fechas." : "este mes.")],
     ["IVA a pagar", t.ivaPagar, t.ivaPagar < 0 ? "Negativo = saldo a favor para el mes que viene." : ""],
   ] : [["Ventas del mes", t.ventas, ""], ["IVA", 0, "En monotributo no pagás IVA aparte: va en la cuota."]];
-  h += block("iva", "IVA · " + monthName(S.impMes), `<div class="tbl-wrap"><table class="tbl"><tbody>${rows.map(([l, v, n], i) => `<tr${i === rows.length - 1 ? ' style="font-weight:600"' : ""}><td>${esc(l)}${n ? ` <span class="muted small">· ${esc(n)}</span>` : ""}</td><td class="r">${money(v)}</td></tr>`).join("")}</tbody></table></div>`);
-  if (t.retencionesMp != null) h += `<p class="banner info">Mercado Pago te retuvo <b>${money(t.retencionesMp)}</b> de impuestos este mes. Son pagos a cuenta (IIBB, IVA o Ganancias): pasáselo a tu contador para que los descuente. El detalle está en Mercado Pago → Tu negocio → Impuestos.</p>`;
-  h += block("otros", "Ingresos brutos", `<div class="grid">${card({ label: "Ingresos brutos", tip: `${nn(cfg().iibbPct)} % sobre las ventas sin IVA.`, value: money(t.iibb), src: "mix" })}${card({ label: "Ganancia del mes", tip: "La del dashboard: ya descuenta IVA e IIBB. El impuesto a las Ganancias no se cuenta.", value: money(t.gananciaAntes), tone: t.gananciaAntes < 0 ? "bad" : "", src: "mix" })}</div>
-    <p class="note" style="margin-top:8px">El dashboard estima el IVA pedido por pedido (con el envío y lo que te facturan según la configuración: ${money(t.estimadoEnDashboard)} este mes). Esta pantalla usa los gastos con Factura A que cargaste de verdad, así que es la que va para el contador.</p>`);
+  h += block("iva", "IVA · " + titulo, `<div class="tbl-wrap"><table class="tbl"><tbody>${rows.map(([l, v, n], i) => `<tr${i === rows.length - 1 ? ' style="font-weight:600"' : ""}><td>${esc(l)}${n ? ` <span class="muted small">· ${esc(n)}</span>` : ""}</td><td class="r">${money(v)}</td></tr>`).join("")}</tbody></table></div>`);
+  if (t.retencionesMp != null) h += `<p class="banner info">Mercado Pago te retuvo <b>${money(t.retencionesMp)}</b> de impuestos ${rango ? "en estas fechas" : "este mes"}. Son pagos a cuenta (IIBB, IVA o Ganancias): pasáselo a tu contador para que los descuente. El detalle está en Mercado Pago → Tu negocio → Impuestos.</p>`;
+  h += block("otros", "Ingresos brutos", `<div class="grid">${card({ label: "Ingresos brutos", tip: `${nn(cfg().iibbPct)} % sobre las ventas sin IVA.`, value: money(t.iibb), src: "mix" })}${card({ label: rango ? "Ganancia del período" : "Ganancia del mes", tip: "La del dashboard: ya descuenta IVA e IIBB. El impuesto a las Ganancias no se cuenta.", value: money(t.gananciaAntes), tone: t.gananciaAntes < 0 ? "bad" : "", src: "mix" })}</div>
+    <p class="note" style="margin-top:8px">El dashboard estima el IVA pedido por pedido (con el envío y lo que te facturan según la configuración: ${money(t.estimadoEnDashboard)} ${rango ? "en estas fechas" : "este mes"}). Esta pantalla usa los gastos con Factura A que cargaste de verdad, así que es la que va para el contador.</p>`);
   return h + "</div>";
 }
 
@@ -854,11 +858,12 @@ function csvOrders() {
   download(`pedidos_${S.from}_${S.to}.csv`, rows);
 }
 function csvImp() {
-  const t = M.impuestosMes(ctx(), S.impMes);
-  const rows = [["Concepto", "Monto"], ["Ventas con IVA", t.ventas], ["IVA de venta total", t.debitoTotal], ["Beneficio de IVA", t.beneficio], ["IVA de venta a pagar", t.debito], ["IVA comisiones de Mercado Pago", t.creditoComisiones], ["IVA envíos Andreani", t.creditoEnvios], ["IVA gastos con Factura A", t.creditoGastos], ["IVA a pagar", t.ivaPagar], ["Ingresos brutos", t.iibb], ["Ganancia del mes", t.gananciaAntes]].map((r) => [r[0], typeof r[1] === "number" ? Math.round(r[1]) : r[1]]);
-  rows.push([], ["Gastos del mes con Factura A"], ["Fecha", "Concepto", "Proveedor", "Monto", "IVA"]);
-  S.gastos.filter((g) => g.fecha.startsWith(S.impMes) && g.facturaA).forEach((g) => rows.push([g.fecha, g.concepto || catOf(g).name, g.proveedor || "", Math.round(g.monto), Math.round(g.monto - g.monto / 1.21)]));
-  download(`impuestos_${S.impMes}.csv`, rows);
+  const rango = S.impFrom && S.impTo;
+  const t = rango ? M.impuestosRango(ctx(), S.impFrom, S.impTo) : M.impuestosMes(ctx(), S.impMes);
+  const rows = [["Concepto", "Monto"], ["Ventas con IVA", t.ventas], ["IVA de venta total", t.debitoTotal], ["Beneficio de IVA", t.beneficio], ["IVA de venta a pagar", t.debito], ["IVA comisiones de Mercado Pago", t.creditoComisiones], ["IVA envíos Andreani", t.creditoEnvios], ["IVA gastos con Factura A", t.creditoGastos], ["IVA a pagar", t.ivaPagar], ["Ingresos brutos", t.iibb], [rango ? "Ganancia del período" : "Ganancia del mes", t.gananciaAntes]].map((r) => [r[0], typeof r[1] === "number" ? Math.round(r[1]) : r[1]]);
+  rows.push([], [rango ? `Gastos con Factura A del ${t.from} al ${t.to}` : "Gastos del mes con Factura A"], ["Fecha", "Concepto", "Proveedor", "Monto", "IVA"]);
+  S.gastos.filter((g) => g.fecha >= t.from && g.fecha <= t.to && g.facturaA).forEach((g) => rows.push([g.fecha, g.concepto || catOf(g).name, g.proveedor || "", Math.round(g.monto), Math.round(g.monto - g.monto / 1.21)]));
+  download(rango ? `impuestos_${t.from}_a_${t.to}.csv` : `impuestos_${S.impMes}.csv`, rows);
 }
 function csvGastos() {
   const rows = [["Fecha", "Concepto", "Categoría", "Monto ARS", "Moneda", "Monto original", "Dólar", "Pagó", "Medio", "Proveedor", "Factura A", "Mensual", "Notas"]];
@@ -1024,7 +1029,7 @@ document.addEventListener("click", async (e) => {
   if (d.cur) { S.cur = d.cur; return render(); }
   if (d.adsdays) { S.adsDays = Number(d.adsdays); return render(); }
   if (d.adsgroup) { S.adsGroup = d.adsgroup; S.adsPicked = true; return render(); }
-  if (d.impmes) { S.impMes = d.impmes; return render(); }
+  if (d.impmes) { S.impMes = d.impmes; S.impFrom = S.impTo = null; return render(); }
   if (d.socr) { S.sociosR = d.socr; return render(); }
   if (d.gmes) { S.gastosMes = d.gmes; return render(); }
   if (d.calcreg) { S.calcReg = d.calcreg; return render(); }
@@ -1064,6 +1069,7 @@ document.addEventListener("click", async (e) => {
     else if (act === "csv-orders") csvOrders();
     else if (act === "csv-imp") csvImp();
     else if (act === "csv-g") csvGastos();
+    else if (act === "imp-rango") { let a = ($("#imp-desde").value || "").slice(0, 10), b = ($("#imp-hasta").value || "").slice(0, 10); if (!a || !b) return; if (a > b) [a, b] = [b, a]; S.impFrom = a; S.impTo = b; render(); }
     else if (act === "caja-hasta") { S.cajaHasta = ($("#caja-hasta").value || today).slice(0, 10); S.cajaDesde = ($("#caja-desde").value || "").slice(0, 10) || null; if (S.cajaDesde && S.cajaDesde > S.cajaHasta) [S.cajaDesde, S.cajaHasta] = [S.cajaHasta, S.cajaDesde]; render(); }
     else if (act === "caja-todo") { S.cajaDesde = null; S.cajaHasta = today; render(); }
     else if (act === "csv-concilia") { const cc = M.conciliacion(ctx(), S.cajaHasta || today, nn(S.app.saldoInicial), CAJA, undefined, S.cajaDesde || null); const rows = [["Pedido", "Fecha", "Shopify vendido", "Shopify devuelto", "Cobrado MP", "Comisión MP", "Retenciones", "Devoluciones", "Te entró (neto)", "Se libera", "Liberado", "Nota"]]; cc.filas.forEach((f) => rows.push([f.n, f.fecha, Math.round(f.vendido), Math.round(f.devShop), f.mp ? Math.round(f.cobrado) : "", f.mp ? Math.round(f.com) : "", f.mp ? Math.round(f.ret) : "", f.mp ? Math.round(f.dev) : "", f.mp ? Math.round(f.neto) : "", f.rel ? f.rel.slice(0, 10) : "", f.liberado ? "Sí" : "No", f.mp ? "" : f.transfer ? "Transferencia" : "Sin cobro en MP"])); download(`caja_${cc.desde}_a_${cc.hasta}.csv`, rows); }

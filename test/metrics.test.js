@@ -321,3 +321,11 @@ test("Flex: manda el código postal sobre la provincia", () => {
   assert.equal(M.zonaAmba("1870", "Ciudad Autónoma de Buenos Aires"), "gba1"); // Avellaneda
   assert.equal(M.zonaAmba("", "Ciudad Autónoma de Buenos Aires"), "caba");
 });
+
+test("impuestos por rango de días: un mes entero da igual que impuestosMes", () => {
+  const c = { orders: [order(41, "2026-10-05", 1, 42990), order(42, "2026-10-20", 1, 56990)], ads: [], meta: [], pays: [], costos, prods, gastos: [] };
+  const a = M.impuestosMes(c, "2026-10"), b = M.impuestosRango(c, "2026-10-01", "2026-10-31");
+  assert.equal(Math.round(a.ivaPagar), Math.round(b.ivaPagar)); assert.equal(a.ventas, b.ventas);
+  const d = M.impuestosRango(c, "2026-10-05", "2026-10-05");
+  assert.equal(d.ventas, 42990);
+});
