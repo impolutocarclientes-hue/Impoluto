@@ -87,7 +87,8 @@ function gastosMetaAuto() {
   ads.forEach((a) => { const d = a.d; if (!d || !(nn(a.sp) > 0)) return; const x = (porDia[d] = porDia[d] || { usd: 0, ars: 0 }); x.usd += nn(a.sp); x.ars += nn(a.sp) * M.kDe(a, conv) * conv.recargo; });
   return Object.entries(porDia).map(([d, x]) => ({ id: "meta-auto-" + d, auto: true, fecha: d, concepto: "Meta Ads · campañas de Impoluto", catId: "meta", monto: x.ars, moneda: conv.usd ? "USD" : "ARS", montoOrig: conv.usd ? x.usd : x.ars, tc: conv.usd && x.usd ? x.ars / x.usd : null, quien: conf.metaPaga || "Caja", pago: "Tarjeta" }));
 }
-const gastosTodos = () => [...S.gastos.filter((g) => g.catId !== "meta" || !(S.data && S.data.ads && S.data.ads.length)), ...gastosMetaAuto()];
+// Los automáticos de Meta que borraste del tracker no se muestran ni se suman como gasto.
+const gastosTodos = () => [...S.gastos.filter((g) => g.catId !== "meta" || !(S.data && S.data.ads && S.data.ads.length)), ...gastosMetaAuto().filter((g) => !(S.gastosOcultos && S.gastosOcultos.has(g.id)))];
 const ctx = () => ({ orders: S.data.orders, ads: S.data.ads, meta: S.data.meta, pays: S.data.pays || [], costos: costosVivos(), prods: S.prods, gastos: gastosTodos(), movs: S.movs, stockMovs: S.stockMovs || [], fifo: S.fifo });
 const money = (v) => (S.cur === "USD" ? usd(nn(v) / nn(cfg().dolar || 1)) : ars(v));
 
@@ -124,6 +125,8 @@ async function loadData() {
     // Nombre actual de cada producto (aunque en el pedido haya quedado el nombre viejo).
     const T = (S.data.meta && S.data.meta.prodTitles) || {};
     if (!T._error) S.data.orders.forEach((o) => o.li.forEach((l) => { if (l.pid && T[l.pid] && T[l.pid] !== l.ti) { l.tiOrig = l.ti; l.ti = T[l.pid]; } }));
+    // Los reembolsados o contracargados en Mercado Pago dejan de contar como venta (aunque Shopify diga pagado).
+    S.data.orders = M.marcarReembolsosMp(S.data.orders, S.data.pays);
     S.data.orders = M.vincularPagos(S.data.orders, S.data.pays);
     S.data.ads = M.soloCampanasTienda(S.data.ads);
     // Cada día de anuncios con su dólar (ARQ si está guardado; si no, el cripto de ese día).
@@ -149,6 +152,7 @@ async function sync(which = "all", extra = {}) {
 
 function subscribe() {
   db.collection("gastos").onSnapshot((s) => { S.gastos = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((g) => g.fecha); schedule(); });
+  db.collection("gastosOcultos").onSnapshot((s) => { S.gastosOcultos = new Set(s.docs.map((d) => d.id)); schedule(); });
   db.collection("movimientos").onSnapshot((s) => { S.movs = s.docs.map((d) => ({ id: d.id, ...d.data() })); schedule(); });
   db.collection("stockmov").onSnapshot((s) => { S.stockMovs = s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((m) => m.pid && m.fecha); schedule(); });
   db.collection("prods").onSnapshot((s) => { const o = {}; s.docs.forEach((d) => (o[d.id] = d.data())); S.prods = o; schedule(); });
@@ -567,8 +571,9 @@ function viewGastos() {
   list.forEach((g) => { const c = catOf(g); byCat[c.id] = byCat[c.id] || { c, v: 0 }; byCat[c.id].v += nn(g.monto); });
   const cs = Object.values(byCat).sort((a, b) => b.v - a.v);
   if (cs.length) h += `<div class="card"><div class="flow">${cs.map(({ c, v }) => `<div class="row"><span>${esc(c.name)}</span><div class="track"><div class="fill" style="width:${(v / (cs[0].v || 1)) * 100}%;background:${esc(c.color)}"></div></div><b>${money(v)}</b></div>`).join("")}</div></div>`;
-  h += list.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Pagó</th><th>Medio</th><th class="r">Monto</th></tr></thead><tbody>
-    ${list.map((g) => `<tr ${g.auto ? 'title="Se carga solo desde Meta"' : `class="click" data-open="gasto" data-id="${esc(g.id)}"`}><td>${esc(g.fecha.slice(8))}/${esc(g.fecha.slice(5, 7))}</td><td>${esc(g.concepto || catOf(g).name)} ${g.cuota ? `<span class="tag warn">Cuota ${g.cuota.i}/${g.cuota.n}</span>` : ""}${g.auto ? '<span class="tag">Automático</span>' : ""}${g.facturaA ? '<span class="tag">Fact. A</span>' : ""}${g.recurrente ? '<span class="tag">Mensual</span>' : ""}</td><td><span class="dot" style="background:${esc(catOf(g).color)}"></span>${esc(catOf(g).name)}</td><td>${esc(g.quien || "")}</td><td class="muted">${esc(g.pago || "")}</td><td class="r">${money(g.monto)}${g.moneda === "USD" ? `<div class="muted small">${usd(g.montoOrig)} · TC ${int(g.tc)}</div>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card empty">Sin gastos en ${esc(monthName(S.gastosMes).toLowerCase())}.</div>`;
+  h += list.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Concepto</th><th>Categoría</th><th>Pagó</th><th>Medio</th><th class="r">Monto</th><th></th></tr></thead><tbody>
+    ${list.map((g) => `<tr ${g.auto ? 'title="Se carga solo desde Meta"' : `class="click" data-open="gasto" data-id="${esc(g.id)}"`}><td>${esc(g.fecha.slice(8))}/${esc(g.fecha.slice(5, 7))}</td><td>${esc(g.concepto || catOf(g).name)} ${g.cuota ? `<span class="tag warn">Cuota ${g.cuota.i}/${g.cuota.n}</span>` : ""}${g.auto ? '<span class="tag">Automático</span>' : ""}${g.facturaA ? '<span class="tag">Fact. A</span>' : ""}${g.recurrente ? '<span class="tag">Mensual</span>' : ""}</td><td><span class="dot" style="background:${esc(catOf(g).color)}"></span>${esc(catOf(g).name)}</td><td>${esc(g.quien || "")}</td><td class="muted">${esc(g.pago || "")}</td><td class="r">${money(g.monto)}${g.moneda === "USD" ? `<div class="muted small">${usd(g.montoOrig)} · TC ${int(g.tc)}</div>` : ""}</td><td class="r"><button class="ctl" style="padding:2px 8px" title="Borrar" data-act="g-borrar" data-id="${esc(g.id)}">🗑</button></td></tr>`).join("")}</tbody></table></div>` : `<div class="card empty">Sin gastos en ${esc(monthName(S.gastosMes).toLowerCase())}.</div>`;
+  if (S.gastosOcultos && S.gastosOcultos.size) h += `<p class="note">${S.gastosOcultos.size} gasto${S.gastosOcultos.size > 1 ? "s" : ""} automático${S.gastosOcultos.size > 1 ? "s" : ""} de Meta borrado${S.gastosOcultos.size > 1 ? "s" : ""}. <a href="#" data-act="g-restaurar">Volver a mostrarlos</a></p>`;
   h += `<p class="note">Acá van los pagos reales (mercadería, envíos, apps, el contador…). Sirven para la caja, el IVA con Factura A y lo que pone cada socio. El costo del producto y los anuncios del dashboard salen solos de Shopify y Meta.</p>`;
   return h + "</div>";
 }
@@ -1064,6 +1069,12 @@ document.addEventListener("click", async (e) => {
     else if (act === "sync-full") sync("all", { full: true, days: 60 });
     else if (act === "g-save") await saveGasto(d.id);
     else if (act === "g-del") { await db.doc("gastos/" + d.id).delete(); closeModal(); toast("Gasto eliminado"); }
+    else if (act === "g-borrar") {
+      const g = gastosTodos().find((x) => x.id === d.id); if (!g) return;
+      openModal(`<h2>¿Borrar este gasto?</h2><p>${esc(g.fecha.slice(8))}/${esc(g.fecha.slice(5, 7))} · ${esc(g.concepto || catOf(g).name)} · <b>${money(g.monto)}</b></p>${g.auto ? '<p class="note">Es el gasto de Meta de ese día: deja de aparecer y de sumarse en el tracker. Se puede volver a mostrar desde abajo de la lista.</p>' : '<p class="note">Se borra del tracker, la caja y el IVA.</p>'}<div class="actions"><button class="ctl" data-act="close">Cancelar</button><button class="ctl pri" data-act="${g.auto ? "g-ocultar" : "g-del"}" data-id="${esc(g.id)}">Borrar</button></div>`);
+    }
+    else if (act === "g-ocultar") { await db.doc("gastosOcultos/" + d.id).set({ at: new Date().toISOString() }); closeModal(); toast("Gasto borrado del tracker"); }
+    else if (act === "g-restaurar") { await Promise.all([...(S.gastosOcultos || [])].map((id) => db.doc("gastosOcultos/" + id).delete())); toast("Se volvieron a mostrar los gastos de Meta"); }
     else if (act === "m-save") await saveMov(d.id);
     else if (act === "m-del") { await db.doc("movimientos/" + d.id).delete(); closeModal(); toast("Eliminado"); }
     else if (act === "csv-orders") csvOrders();

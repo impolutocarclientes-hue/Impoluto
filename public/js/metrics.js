@@ -195,6 +195,38 @@ export function mpPctReales(pays, desde) {
   return l.length ? { uno, cuotas, todos, n: l.length } : null;
 }
 
+// Reembolsos y reclamos hechos directo en Mercado Pago (Shopify sigue mostrando el pedido como pagado).
+// Para cada pedido pagado busca su cobro (mismo monto, el más cercano en el tiempo, menos de 3 h):
+// si está devuelto o contracargado, el pedido pasa a "devuelto" (no cuenta como venta ni como plata que entró);
+// si tiene un reclamo abierto, queda marcado con _reclamo (se sigue contando, pero no se despacha).
+export function marcarReembolsosMp(orders, pays) {
+  if (!pays || !pays.length) return orders;
+  const cobros = pays.filter((p) => (p.op === "regular_payment" || !p.op) && esCheckoutOnline(p) && ["approved", "refunded", "charged_back", "in_mediation"].includes(p.st))
+    .map((p) => ({ p, t: Date.parse(p.a || p.c), usado: false }));
+  const ords = [...orders].sort((a, b) => (a.p || a.c).localeCompare(b.p || b.c));
+  const marca = new Map();
+  for (const o of ords) {
+    if (estado(o) !== "pagado" || esTransferencia(o)) continue;
+    const t = Date.parse(o.p || o.c), monto = n(o.tot);
+    let mejor = null, dist = Infinity;
+    for (const x of cobros) {
+      if (x.usado || Math.abs(n(x.p.monto) - monto) > 1) continue;
+      const d = Math.abs(x.t - t);
+      if (d < dist && d < 3 * 3600e3) { mejor = x; dist = d; }
+    }
+    if (!mejor) continue;
+    mejor.usado = true;
+    if (mejor.p.st === "refunded" || mejor.p.st === "charged_back") marca.set(o.id, { tipo: "reembolso", p: mejor.p });
+    else if (mejor.p.st === "in_mediation") marca.set(o.id, { tipo: "reclamo", p: mejor.p });
+  }
+  return orders.map((o) => {
+    const m = marca.get(o.id);
+    if (!m) return o;
+    if (m.tipo === "reclamo") return { ...o, _reclamo: { id: m.p.id, desde: m.p.u || m.p.c } };
+    return { ...o, f: "REFUNDED", ref: n(o.tot), _reembolsoMp: { id: m.p.id, fecha: m.p.u || m.p.c, st: m.p.st } };
+  });
+}
+
 // Vincula cada pedido de Shopify con su cobro de Mercado Pago (mismo monto, pocos minutos de diferencia).
 export function vincularPagos(orders, pays) {
   if (!pays || !pays.length) return orders;

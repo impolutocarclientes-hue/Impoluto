@@ -329,3 +329,18 @@ test("impuestos por rango de días: un mes entero da igual que impuestosMes", ()
   const d = M.impuestosRango(c, "2026-10-05", "2026-10-05");
   assert.equal(d.ventas, 42990);
 });
+
+test("reembolso o reclamo en Mercado Pago: el pedido pagado en Shopify deja de contar como venta", () => {
+  const o = (id, n, c) => ({ id, n, c, p: c, f: "PAID", tot: 56990, ship: 0, ref: 0, li: [], g: "Mercado Pago" });
+  const pay = (id, a, st) => ({ id, c: a, a, u: "2026-11-11T10:00:00Z", st, op: "regular_payment", monto: 56990, desc: "Compra en Impoluto", ref: "r" + "a".repeat(24), poi: "CHECKOUT" });
+  const orders = [o("1", "#1137", "2026-11-03T18:27:04Z"), o("2", "#1617", "2026-12-07T15:00:00Z"), o("3", "#1606", "2026-12-06T15:00:00Z")];
+  const pays = [pay("p1", "2026-11-03T18:27:05Z", "refunded"), pay("p2", "2026-12-07T15:00:01Z", "in_mediation"), pay("p3", "2026-12-06T15:00:00Z", "approved")];
+  const r = M.marcarReembolsosMp(orders, pays);
+  assert.equal(M.estado(r[0]), "devuelto");
+  assert.equal(M.ingreso(r[0]), 0);
+  assert.ok(r[0]._reembolsoMp);
+  assert.equal(M.estado(r[1]), "pagado");
+  assert.ok(r[1]._reclamo);
+  assert.equal(M.estado(r[2]), "pagado");
+  assert.ok(!r[2]._reembolsoMp && !r[2]._reclamo);
+});

@@ -29,6 +29,20 @@ export async function syncShopify(cfg, prev, opts = {}) {
   // Destino (código postal y provincia) para calcular el envío a sucursal. Si Shopify no lo deja, se sigue igual.
   const dest = orders.length ? await fetchDestinos(cfg, orders.map((o) => o.id)) : {};
   if (!dest._error) orders.forEach((o) => { if (dest[o.id]) { o.cp = dest[o.id].cp; o.prov = dest[o.id].prov; } });
+  // Si Shopify no devolvió el destino esta vez (límite de consultas, error), no se pisa el que ya estaba guardado.
+  const sinDestino = orders.filter((o) => !o.cp && !o.prov);
+  for (let i = 0; i < sinDestino.length; i += 100) {
+    const lote = sinDestino.slice(i, i + 100);
+    try {
+      const prevs = await redis.hmget(ORDERS, ...lote.map((o) => o.id));
+      const lista = Array.isArray(prevs) ? prevs : lote.map((o) => prevs && prevs[o.id]);
+      lote.forEach((o, j) => {
+        let p = lista[j];
+        if (typeof p === "string") { try { p = JSON.parse(p); } catch { p = null; } }
+        if (p && (p.cp || p.prov)) { o.cp = p.cp; o.prov = p.prov; }
+      });
+    } catch { /* sin destino previo: queda como está */ }
+  }
   await hsetChunks(ORDERS, orders.map((o) => [o.id, o]));
   const lastUpdated = complete ? new Date().toISOString() : (orders.length ? orders[orders.length - 1].u || since : since);
   let sessions = null;
