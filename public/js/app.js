@@ -395,7 +395,7 @@ function viewDashboard() {
       ...(r.mpReal ? [{ label: "Retenciones de Mercado Pago", tip: "Impuestos que te retuvo Mercado Pago (IIBB, IVA, Ganancias). No son costo: son pagos a cuenta que descontás en tus declaraciones.", value: money(r.mpReal.retenciones), sub: "a cuenta de impuestos", src: "mix" }] : []),
       { label: "Shopify", tip: "Lo que se queda Shopify por venta.", value: money(r.shopify), src: "mix" },
       { label: "Ingresos brutos", value: money(r.iibb), src: "mix" },
-      { label: "IVA a pagar", tip: "IVA de venta (con el beneficio) menos el IVA de comisiones, envío y lo que te facturan.", value: money(r.ivaPagar), src: "mix" },
+      { label: "IVA a pagar", tip: "IVA de venta menos el IVA de comisiones, envío y lo que te facturan; al saldo se le aplica el beneficio.", value: money(r.ivaPagar), src: "mix" },
       { label: "Anuncios", value: money(r.anuncios), src: "meta" },
       { label: "Gastos fijos", tip: `Lo que pagás todos los meses (${money(r.fijosMensual)} por mes), repartido día a día.`, value: money(r.fijos), src: "mix" },
     ];
@@ -878,7 +878,7 @@ function csvOrders() {
 function csvImp() {
   const rango = S.impFrom && S.impTo;
   const t = rango ? M.impuestosRango(ctx(), S.impFrom, S.impTo) : M.impuestosMes(ctx(), S.impMes);
-  const rows = [["Concepto", "Monto"], ["Ventas con IVA", t.ventas], ["IVA de venta total", t.debitoTotal], ["Beneficio de IVA", t.beneficio], ["IVA de venta a pagar", t.debito], ["IVA comisiones de Mercado Pago", t.creditoComisiones], ["IVA envíos Andreani", t.creditoEnvios], ["IVA gastos con Factura A", t.creditoGastos], ["IVA a pagar", t.ivaPagar], ["Ingresos brutos", t.iibb], [rango ? "Ganancia del período" : "Ganancia del mes", t.gananciaAntes]].map((r) => [r[0], typeof r[1] === "number" ? Math.round(r[1]) : r[1]]);
+  const rows = [["Concepto", "Monto"], ["Ventas con IVA", t.ventas], ["IVA de venta total", t.debitoTotal], ["Beneficio de IVA (sobre el saldo)", t.beneficio], ["IVA comisiones de Mercado Pago", t.creditoComisiones], ["IVA envíos Andreani", t.creditoEnvios], ["IVA gastos con Factura A", t.creditoGastos], ["IVA a pagar", t.ivaPagar], ["Ingresos brutos", t.iibb], [rango ? "Ganancia del período" : "Ganancia del mes", t.gananciaAntes]].map((r) => [r[0], typeof r[1] === "number" ? Math.round(r[1]) : r[1]]);
   rows.push([], [rango ? `Gastos con Factura A del ${t.from} al ${t.to}` : "Gastos del mes con Factura A"], ["Fecha", "Concepto", "Proveedor", "Monto", "IVA"]);
   S.gastos.filter((g) => g.fecha >= t.from && g.fecha <= t.to && g.facturaA).forEach((g) => rows.push([g.fecha, g.concepto || catOf(g).name, g.proveedor || "", Math.round(g.monto), Math.round(g.monto - g.monto / 1.21)]));
   download(rango ? `impuestos_${t.from}_a_${t.to}.csv` : `impuestos_${S.impMes}.csv`, rows);
