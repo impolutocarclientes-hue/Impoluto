@@ -873,14 +873,18 @@ export function impuestosRango(ctx, from, to) {
   const debitoTotal = ri ? iva(r.ventas + r.envioCliente) : 0; // la factura incluye el envío que pagó el cliente
   const debito = debitoTotal * (1 - n(cfg.beneficioIva) / 100);
   const creditoComisiones = ri ? iva(r.mp) : 0; // comisión real de Mercado Pago (Shopify factura desde el exterior, sin IVA)
-  const creditoEnvios = ri ? iva(r.envio + r.envioCliente) : 0; // Andreani (vía Senyfull) factura todos los envíos con IVA
+  // Andreani (vía Senyfull) factura todos los envíos con IVA. Si las facturas de Senyfull ya están cargadas como gastos
+  // con Factura A en estas fechas, ese IVA ya está en creditoGastos: no se estima de nuevo (se contaría dos veces).
+  const enviosEnGastos = gastosMes.some((g) => g.facturaA && /env[ií]o|seny/i.test((g.concepto || "") + " " + (g.proveedor || "")));
+  const creditoEnviosEstimado = ri ? iva(r.envio + r.envioCliente) : 0;
+  const creditoEnvios = enviosEnGastos ? 0 : creditoEnviosEstimado;
   const ivaPagar = ri ? debito - creditoComisiones - creditoEnvios - creditoGastos : 0;
   const gananciaAntes = r.ganancia;
   const ganancias = 0; // el impuesto a las Ganancias no se cuenta: depende de la declaración anual
   return {
     mes, from, to, ventas: r.ventas, regimen: cfg.regimen,
     debitoTotal, beneficio: debitoTotal - debito, debito,
-    creditoComisiones, creditoEnvios, creditoGastos, ivaPagar,
+    creditoComisiones, creditoEnvios, creditoEnviosEstimado, enviosEnGastos, creditoGastos, ivaPagar,
     iibb: r.iibb, ganancias, gananciaAntes, gananciaNeta: gananciaAntes - ganancias,
     estimadoEnDashboard: r.ivaPagar,
     retencionesMp: r.mpReal ? r.mpReal.retenciones : null,

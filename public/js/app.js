@@ -543,7 +543,7 @@ function viewImpuestos() {
     [`Beneficio de IVA (${nn(cfg().beneficioIva)} %)`, -t.beneficio, "La parte del IVA de venta que no pagás por el beneficio."],
     ["IVA de venta que pagás", t.debito, ""],
     ["IVA de comisiones (Mercado Pago)", -t.creditoComisiones, "Te lo facturan: lo descontás."],
-    ["IVA de envíos (Andreani)", -t.creditoEnvios, "Envíos gratis y los que pagó el cliente: vienen con factura."],
+    ["IVA de envíos (Andreani)", -t.creditoEnvios, t.enviosEnGastos ? `Ya está adentro del IVA de las facturas de Senyfull que cargaste como gasto: no se cuenta dos veces (estimado por pedido: ${money(t.creditoEnviosEstimado)}).` : "Envíos gratis y los que pagó el cliente: vienen con factura. Cuando cargues las facturas de Senyfull como gasto con Factura A, se usa ese IVA en vez de este estimado."],
     ["IVA de gastos con Factura A", -t.creditoGastos, "Sale de los gastos que cargaste con Factura A en " + (rango ? "estas fechas." : "este mes.")],
     ["IVA a pagar", t.ivaPagar, t.ivaPagar < 0 ? "Negativo = saldo a favor para el mes que viene." : ""],
   ] : [["Ventas del mes", t.ventas, ""], ["IVA", 0, "En monotributo no pagás IVA aparte: va en la cuota."]];
