@@ -344,3 +344,12 @@ test("reembolso o reclamo en Mercado Pago: el pedido pagado en Shopify deja de c
   assert.equal(M.estado(r[2]), "pagado");
   assert.ok(!r[2]._reembolsoMp && !r[2]._reclamo);
 });
+
+test("Meta pagado por un socio antes de «metaCajaDesde» no sale de la caja", () => {
+  const ads = [{ d: "2026-11-01", sp: 100, ad: "a" }, { d: "2026-11-10", sp: 100, ad: "a" }];
+  const base = { orders: [], ads, meta: {}, pays: [], prods: {}, gastos: [], movs: [] };
+  const sinCorte = M.saldoCaja({ ...base, costos: { dolar: 1000 } }, "2026-11-20", 0, "Caja Impoluto");
+  const conCorte = M.saldoCaja({ ...base, costos: { dolar: 1000, metaCajaDesde: "2026-11-06" } }, "2026-11-20", 0, "Caja Impoluto");
+  assert.ok(conCorte > sinCorte);
+  assert.ok(Math.abs(conCorte - sinCorte * 0.5) < 1);
+});

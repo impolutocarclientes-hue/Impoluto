@@ -22,6 +22,7 @@ export const DEF_COSTOS = {
   fijos: [],              // [{nombre, monto}] por mes
   cpaObjetivo: { 1: 16, 2: 18, 3: 20 },
   metaPaga: "Caja",       // quién paga la tarjeta de Meta (para la caja)
+  metaCajaDesde: "",      // desde qué día la caja paga Meta (antes lo pagó un socio: no sale de la caja)
   repartoPct: 50,         // % de la ganancia para el primer socio
 };
 
@@ -36,6 +37,8 @@ const sum = (arr, f) => arr.reduce((a, x) => a + (f ? f(x) : x), 0);
 const n = (x) => { const v = Number(x); return Number.isFinite(v) ? v : 0; };
 const iva = (x) => (x / 1.21) * 0.21;
 
+// Días de Meta que pagó la caja (desde «metaCajaDesde», si está puesto).
+export const metaDeLaCaja = (a, cfg) => !cfg.metaCajaDesde || (a.d || a.fecha) >= cfg.metaCajaDesde;
 export function costosCfg(c) { return { ...DEF_COSTOS, ...(c || {}), cpaObjetivo: { ...DEF_COSTOS.cpaObjetivo, ...((c && c.cpaObjetivo) || {}) } }; }
 
 // ---------- Pedidos ----------
@@ -723,7 +726,7 @@ export function caja(ctx, hoy, semanas = 8, CAJA = "Caja Impoluto") {
     if (metaAuto && pagaCaja && g.catId === "meta") return; // Meta ya entra solo desde la conexión
     w.salio += n(g.monto); w.det.gastos += n(g.monto);
   });
-  if (metaAuto && pagaCaja) ctx.ads.forEach((a) => { const w = wk(a.d); if (!w || a.d > hoy) return; const v = n(a.sp) * kDe(a, conv) * conv.recargo; w.salio += v; w.det.anuncios += v; });
+  if (metaAuto && pagaCaja) ctx.ads.forEach((a) => { const w = wk(a.d); if (!w || a.d > hoy || !metaDeLaCaja(a, cfg)) return; const v = n(a.sp) * kDe(a, conv) * conv.recargo; w.salio += v; w.det.anuncios += v; });
   (ctx.movs || []).forEach((m) => {
     const w = wk(m.fecha); if (!w || m.fecha > hoy) return;
     if (m.tipo === "retiro") { w.salio += n(m.monto); w.det.retiros += n(m.monto); } else { w.entro += n(m.monto); w.det.aportes += n(m.monto); }
@@ -775,7 +778,7 @@ function conciliacionHasta(ctx, hasta, saldoInicial = 0, CAJA = "Caja Impoluto",
   const conv = adsArs(ctx.ads, ctx.meta, cfg);
   const metaAuto = !!(ctx.ads && ctx.ads.length), pagaCaja = cfg.metaPaga === CAJA || cfg.metaPaga === "Caja";
   const gastos = sum((ctx.gastos || []).filter((g) => g.fecha <= hasta && g.quien === CAJA && !(metaAuto && pagaCaja && g.catId === "meta")), (g) => n(g.monto));
-  const anuncios = metaAuto && pagaCaja ? sum(ctx.ads.filter((a) => a.d <= hasta), (a) => n(a.sp) * kDe(a, conv) * conv.recargo) : 0;
+  const anuncios = metaAuto && pagaCaja ? sum(ctx.ads.filter((a) => a.d <= hasta && metaDeLaCaja(a, cfg)), (a) => n(a.sp) * kDe(a, conv) * conv.recargo) : 0;
   const movs = ctx.movs || [];
   const aportes = sum(movs.filter((m) => m.fecha <= hasta && m.tipo !== "retiro"), (m) => n(m.monto));
   const retiros = sum(movs.filter((m) => m.fecha <= hasta && m.tipo === "retiro"), (m) => n(m.monto));
@@ -821,7 +824,7 @@ export function saldoCaja(ctx, hoy, saldoInicial = 0, CAJA = "Caja Impoluto") {
   ctx.orders.forEach((o) => { if (estado(o) === "pagado" && dayOf(o.p || o.c) <= hoy) { const c = costoPedido(o, cfg, ctx.prods); s += conMp && !c.transfer ? -c.shopify : c.venta - c.mp - c.shopify; } });
   if (conMp) ctx.pays.forEach((p) => { if (p.st === "approved" && esCobroVenta(p) && dayOf(p.rel || p.a || p.c) <= hoy) s += n(p.neto); });
   (ctx.gastos || []).forEach((g) => { if (g.fecha <= hoy && g.quien === CAJA && !(metaAuto && pagaCaja && g.catId === "meta")) s -= n(g.monto); });
-  if (metaAuto && pagaCaja) ctx.ads.forEach((a) => { if (a.d <= hoy) s -= n(a.sp) * kDe(a, conv) * conv.recargo; });
+  if (metaAuto && pagaCaja) ctx.ads.forEach((a) => { if (a.d <= hoy && metaDeLaCaja(a, cfg)) s -= n(a.sp) * kDe(a, conv) * conv.recargo; });
   (ctx.movs || []).forEach((m) => { if (m.fecha <= hoy) s += m.tipo === "retiro" ? -n(m.monto) : n(m.monto); });
   return s;
 }

@@ -84,7 +84,8 @@ function gastosMetaAuto() {
   const ads = (S.data && S.data.ads) || [];
   if (!ads.length) return [];
   const conf = costosVivos(), conv = M.adsArs(ads, S.data.meta, conf), porDia = {};
-  ads.forEach((a) => { const d = a.d; if (!d || !(nn(a.sp) > 0)) return; const x = (porDia[d] = porDia[d] || { usd: 0, ars: 0 }); x.usd += nn(a.sp); x.ars += nn(a.sp) * M.kDe(a, conv) * conv.recargo; });
+  const desde = M.costosCfg(conf).metaCajaDesde; // antes de esa fecha Meta lo pagó un socio: no va al tracker de la caja
+  ads.forEach((a) => { const d = a.d; if (!d || !(nn(a.sp) > 0) || (desde && d < desde)) return; const x = (porDia[d] = porDia[d] || { usd: 0, ars: 0 }); x.usd += nn(a.sp); x.ars += nn(a.sp) * M.kDe(a, conv) * conv.recargo; });
   return Object.entries(porDia).map(([d, x]) => ({ id: "meta-auto-" + d, auto: true, fecha: d, concepto: "Meta Ads · campañas de Impoluto", catId: "meta", monto: x.ars, moneda: conv.usd ? "USD" : "ARS", montoOrig: conv.usd ? x.usd : x.ars, tc: conv.usd && x.usd ? x.ars / x.usd : null, quien: conf.metaPaga || "Caja", pago: "Tarjeta" }));
 }
 // Los automáticos de Meta que borraste del tracker no se muestran ni se suman como gasto.
@@ -789,6 +790,7 @@ function viewConfig() {
       ${num("repartoPct", "%", "1", "Parte de la ganancia para " + esc(a), "El resto es para " + esc(b) + ".")}
       <label class="f"><span>Saldo inicial de la caja</span><div class="prefix"><em>$</em><input class="in" type="number" data-app="saldoInicial" value="${esc(S.app.saldoInicial ?? 0)}"></div><small>Lo que había en la caja antes de empezar a usar la app.</small></label>
       <label class="f"><span>La tarjeta de Meta la paga</span><select class="in" data-costsel="metaPaga">${["Caja", ...socios()].map((s) => `<option ${c.metaPaga === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select><small>Si la paga un socio, cuenta como aporte suyo (cargalo como gasto con su nombre).</small></label>
+      <label class="f"><span>La caja paga Meta desde</span><input class="in" type="date" data-costdate="metaCajaDesde" value="${esc(c.metaCajaDesde || "")}"><small>Antes de esta fecha Meta no sale de la caja ni aparece en el tracker (lo pagó un socio). Vacío: desde siempre.</small></label>
     </div></div>`;
   }
   return h + "</div>";
@@ -1149,6 +1151,7 @@ document.addEventListener("change", async (e) => {
   if (d.gcat !== undefined) { S.gastosCat = t.value; return render(); }
   if (d.cost) { saveCostos({ [d.cost]: t.value === "" ? null : Number(t.value), ...(d.cost === "envioPedido" || d.cost === "armadoPedido" ? { envioOk: true } : {}) }); return; }
   if (d.costsel) { saveCostos({ [d.costsel]: t.value }); return; }
+  if (d.costdate !== undefined) { saveCostos({ [d.costdate]: /^\d{4}-\d{2}-\d{2}$/.test(t.value) ? t.value : "" }); return; }
   if (d.cpaobj) { saveCostos({ cpaObjetivo: { ...cfg().cpaObjetivo, [d.cpaobj]: Number(t.value) || 0 } }); return; }
   if (d.fijo !== undefined) { const f = [...(cfg().fijos || [])]; f[Number(d.fijo)] = { ...f[Number(d.fijo)], [d.k]: d.k === "monto" ? Number(t.value) || 0 : t.value }; saveCostos({ fijos: f }); return; }
   if (d.stkcfg) {
