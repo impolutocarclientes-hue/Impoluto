@@ -799,13 +799,23 @@ function conciliacionHasta(ctx, hasta, saldoInicial = 0, CAJA = "Caja Impoluto",
   const aportes = sum(movs.filter((m) => m.fecha <= hasta && m.tipo !== "retiro"), (m) => n(m.monto));
   const retiros = sum(movs.filter((m) => m.fecha <= hasta && m.tipo === "retiro"), (m) => n(m.monto));
   const transferencias = T(tr, "shop");
-  const caja = n(saldoInicial) + liberado + transferencias + aportes - gastos - retiros - anuncios - shopifyFee;
+  // Impuestos que vas a tener que pagar (estimado): IVA a pagar + Ingresos Brutos desde la primera venta,
+  // menos lo que Mercado Pago ya te retuvo (pagos a cuenta) y menos los impuestos que ya cargaste como gasto de la caja.
+  let impuestos = 0, impDet = null;
+  if (filas.length && ctx.ads) {
+    const im = impuestosRango(ctx, filas[0].fecha, hasta);
+    const pagados = sum((ctx.gastos || []).filter((g) => g.fecha <= hasta && g.quien === CAJA && g.catId === "impuestos"), (g) => n(g.monto));
+    const ret = n(im.retencionesMp);
+    impDet = { iva: Math.max(0, n(im.ivaPagar)), iibb: n(im.iibb), retenciones: ret, pagados };
+    impuestos = Math.max(0, impDet.iva + impDet.iibb - ret - pagados);
+  }
+  const caja = n(saldoInicial) + liberado + transferencias + aportes - gastos - retiros - anuncios - shopifyFee - impuestos;
   return {
     desde: filas.length ? filas[0].fecha : null, hasta, filas,
     shopify: { n: filas.length, vendido: T(filas, "vendido"), devoluciones: T(filas, "devShop"), nDev: filas.filter((f) => f.devShop > 0).length, total: T(filas, "shop") },
     mp: { n: conMp.length, cobrado: T(conMp, "cobrado"), comisiones: T(conMp, "com"), retenciones: T(conMp, "ret"), devoluciones: T(conMp, "dev"), neto: T(conMp, "neto"), liberado, pendiente: T(conMp, "neto") - liberado },
     sinMp: { n: sinMp.length, total: T(sinMp, "shop") }, transferencias: { n: tr.length, total: transferencias },
-    caja: { total: caja, saldoInicial: n(saldoInicial), liberado, transferencias, aportes, gastos, retiros, anuncios, shopify: shopifyFee },
+    caja: { total: caja, saldoInicial: n(saldoInicial), liberado, transferencias, aportes, gastos, retiros, anuncios, shopify: shopifyFee, impuestos, impDet },
   };
 }
 
@@ -815,7 +825,7 @@ export function conciliacion(ctx, hasta, saldoInicial = 0, CAJA = "Caja Impoluto
   const fin = conciliacionHasta(ctx, hasta, saldoInicial, CAJA, ahoraISO);
   const primera = fin.desde;
   const d0 = desde && primera && desde > primera ? desde : primera;
-  const ini = d0 && d0 !== primera ? conciliacionHasta(ctx, addDays(d0, -1), saldoInicial, CAJA, ahoraISO).caja : { total: n(saldoInicial), liberado: 0, transferencias: 0, aportes: 0, gastos: 0, retiros: 0, anuncios: 0, shopify: 0 };
+  const ini = d0 && d0 !== primera ? conciliacionHasta(ctx, addDays(d0, -1), saldoInicial, CAJA, ahoraISO).caja : { total: n(saldoInicial), liberado: 0, transferencias: 0, aportes: 0, gastos: 0, retiros: 0, anuncios: 0, shopify: 0, impuestos: 0 };
   const filas = fin.filas.filter((f) => !d0 || f.fecha >= d0);
   const T = (f, k) => sum(f, (x) => n(x[k]));
   const conMp = filas.filter((f) => f.mp), sinMp = filas.filter((f) => !f.mp && !f.transfer && f.shop > 0), tr = filas.filter((f) => f.transfer);
@@ -826,7 +836,7 @@ export function conciliacion(ctx, hasta, saldoInicial = 0, CAJA = "Caja Impoluto
     shopify: { n: filas.length, vendido: T(filas, "vendido"), devoluciones: T(filas, "devShop"), nDev: filas.filter((f) => f.devShop > 0).length, total: T(filas, "shop") },
     mp: { n: conMp.length, cobrado: T(conMp, "cobrado"), comisiones: T(conMp, "com"), retenciones: T(conMp, "ret"), devoluciones: T(conMp, "dev"), neto: T(conMp, "neto"), liberado: lib, pendiente: T(conMp, "neto") - lib },
     sinMp: { n: sinMp.length, total: T(sinMp, "shop") }, transferencias: { n: tr.length, total: T(tr, "shop") },
-    caja: { inicio: ini.total, total: fin.caja.total, saldoInicial: n(saldoInicial), liberado: mov("liberado"), transferencias: mov("transferencias"), aportes: mov("aportes"), gastos: mov("gastos"), retiros: mov("retiros"), anuncios: mov("anuncios"), shopify: mov("shopify") },
+    caja: { inicio: ini.total, total: fin.caja.total, saldoInicial: n(saldoInicial), liberado: mov("liberado"), transferencias: mov("transferencias"), aportes: mov("aportes"), gastos: mov("gastos"), retiros: mov("retiros"), anuncios: mov("anuncios"), shopify: mov("shopify"), impuestos: mov("impuestos"), impDet: fin.caja.impDet },
   };
 }
 
