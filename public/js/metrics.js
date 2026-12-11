@@ -23,6 +23,7 @@ export const DEF_COSTOS = {
   cpaObjetivo: { 1: 16, 2: 18, 3: 20 },
   metaPaga: "Caja",       // quién paga la tarjeta de Meta (para la caja)
   metaCajaDesde: "",      // desde qué día la caja paga Meta (antes lo pagó un socio: no sale de la caja)
+  impuestosExtra: 0,      // otros impuestos a pagar que se suman a mano (se restan de la caja)
   repartoPct: 50,         // % de la ganancia para el primer socio
 };
 
@@ -809,7 +810,8 @@ function conciliacionHasta(ctx, hasta, saldoInicial = 0, CAJA = "Caja Impoluto",
     const pagados = sum((ctx.gastos || []).filter((g) => g.fecha <= hasta && g.quien === CAJA && g.catId === "impuestos"), (g) => n(g.monto));
     const ret = n(im.retencionesMp);
     impDet = { iva: Math.max(0, n(im.ivaPagar)), iibb: n(im.iibb), retenciones: ret, pagados };
-    impuestos = Math.max(0, impDet.iva + impDet.iibb - ret - pagados);
+    impDet.extra = n(cfg.impuestosExtra);
+    impuestos = Math.max(0, impDet.iva + impDet.iibb + impDet.extra - ret - pagados);
   }
   const caja = n(saldoInicial) + liberado + transferencias + aportes - gastos - retiros - anuncios - shopifyFee - impuestos;
   return {

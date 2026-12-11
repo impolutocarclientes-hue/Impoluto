@@ -480,6 +480,7 @@ function viewCaja() {
     const ars = aReembolsar(), byN = {}; S.data.orders.forEach((o) => (byN[String(o.n).replace(/\D/g, "")] = o));
     const filas = ars.map((x) => byN[String(x)]).filter(Boolean);
     const tot = filas.reduce((a, o) => a + nn(o.tot), 0);
+    h += `<div class="card" style="margin-bottom:12px"><div class="actions" style="align-items:center;flex-wrap:wrap"><span><b>Otros impuestos a pagar</b> <span class="muted small">se suman a los impuestos estimados y se restan de la caja</span></span><div class="prefix" style="max-width:200px"><em>$</em><input class="in" type="number" step="0.01" data-cost="impuestosExtra" value="${esc(nn(cfg().impuestosExtra) || "")}" placeholder="0"></div></div></div>`;
     h += block("areemb", "Reembolsos a hacer", `<p class="note" style="margin:-4px 0 10px">Pedidos que vas a reembolsar: ya se restan de las ventas y de la caja (sale lo que Mercado Pago te había depositado; la comisión te la devuelve). Poné uno o varios números separados por coma.</p>
       <div class="actions"><input class="in" id="ar-nums" placeholder="ej: 1632, 1633" style="max-width:260px"><button class="ctl pri" data-act="ar-add">Agregar</button></div>
       ${filas.length ? `<div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>Pedido</th><th>Fecha</th><th>Cliente</th><th class="r">Monto</th><th></th></tr></thead><tbody>${filas.map((o) => `<tr><td>${esc(o.n)}</td><td>${shortDate(M.dayOf(o.c))}</td><td>${esc(o.cliente || "")}</td><td class="r">${money(o.tot)}</td><td class="r"><button class="ctl" style="padding:2px 8px" data-act="ar-del" data-id="${esc(String(o.n).replace(/\D/g, ""))}">Quitar</button></td></tr>`).join("")}<tr><td colspan="3"><b>Total</b></td><td class="r"><b>${money(tot)}</b></td><td></td></tr></tbody></table></div>` : ""}`);
@@ -515,7 +516,7 @@ function viewCaja() {
       ${fila("− Retiros", -cc.caja.retiros, "")}
       ${cc.caja.anuncios ? fila("− Anuncios de Meta", -cc.caja.anuncios, "") : ""}
       ${fila("− Comisión de Shopify", -cc.caja.shopify, "")}
-      ${cc.caja.impDet ? fila("− Impuestos a pagar (estimado)", -cc.caja.impuestos, `IVA ${money(cc.caja.impDet.iva)} + IIBB ${money(cc.caja.impDet.iibb)} − retenciones de Mercado Pago ${money(cc.caja.impDet.retenciones)}${cc.caja.impDet.pagados ? " − ya pagados " + money(cc.caja.impDet.pagados) : ""}. Cuando los pagues, cargalos en el tracker con la categoría «Impuestos y tasas».`) : ""}
+      ${cc.caja.impDet ? fila("− Impuestos a pagar (estimado)", -cc.caja.impuestos, `IVA ${money(cc.caja.impDet.iva)} + IIBB ${money(cc.caja.impDet.iibb)}${cc.caja.impDet.extra ? " + otros " + money(cc.caja.impDet.extra) : ""} − retenciones de Mercado Pago ${money(cc.caja.impDet.retenciones)}${cc.caja.impDet.pagados ? " − ya pagados " + money(cc.caja.impDet.pagados) : ""}. Cuando los pagues, cargalos en el tracker con la categoría «Impuestos y tasas».`) : ""}
       ${fila("Caja que debería haber al " + shortDate(hasta), cc.caja.total, "", true)}
       ${fila("Diferencia en el período", cc.caja.total - cc.caja.inicio, "", true)}
     </tbody></table></div>
