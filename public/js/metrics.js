@@ -139,9 +139,11 @@ export function costoPedido(o, cfgIn, prods) {
   const iibb = ((cfg.regimen !== "mono" ? baseIibb / 1.21 : baseIibb) * n(cfg.iibbPct)) / 100;
   let ivaDebito = 0, ivaCredito = 0, ivaPagar = 0;
   if (cfg.regimen !== "mono") {
-    ivaDebito = iva(venta + envioCliente) * (1 - n(cfg.beneficioIva) / 100);
+    // El beneficio de IVA se aplica sobre el saldo (IVA de venta − IVA de compras), no sobre el IVA de venta.
+    ivaDebito = iva(venta + envioCliente);
     ivaCredito = iva(mp) + iva(envio) + iva(envioCliente) + (cfg.armadoFactura ? iva(armado) : 0) + iva(cfg.provFactura ? producto : productoConFactura);
-    ivaPagar = ivaDebito - ivaCredito;
+    const saldo = ivaDebito - ivaCredito;
+    ivaPagar = saldo > 0 ? saldo * (1 - n(cfg.beneficioIva) / 100) : saldo;
   }
   const cobroImp = mp + shopify + iibb + ivaPagar;
   const margen = venta - producto - envio - armado - cobroImp;
@@ -871,19 +873,22 @@ export function impuestosRango(ctx, from, to) {
   const creditoGastos = sum(gastosMes, ivaDeGasto);
   const ri = cfg.regimen !== "mono";
   const debitoTotal = ri ? iva(r.ventas + r.envioCliente) : 0; // la factura incluye el envío que pagó el cliente
-  const debito = debitoTotal * (1 - n(cfg.beneficioIva) / 100);
+  const debito = debitoTotal;
   const creditoComisiones = ri ? iva(r.mp) : 0; // comisión real de Mercado Pago (Shopify factura desde el exterior, sin IVA)
   // Andreani (vía Senyfull) factura todos los envíos con IVA. Si las facturas de Senyfull ya están cargadas como gastos
   // con Factura A en estas fechas, ese IVA ya está en creditoGastos: no se estima de nuevo (se contaría dos veces).
   const enviosEnGastos = gastosMes.some((g) => g.facturaA && /env[ií]o|seny/i.test((g.concepto || "") + " " + (g.proveedor || "")));
   const creditoEnviosEstimado = ri ? iva(r.envio + r.envioCliente) : 0;
   const creditoEnvios = enviosEnGastos ? 0 : creditoEnviosEstimado;
-  const ivaPagar = ri ? debito - creditoComisiones - creditoEnvios - creditoGastos : 0;
+  // El beneficio de IVA se aplica sobre el saldo total (débito − créditos). Saldo a favor: no hay beneficio.
+  const saldoIva = ri ? debitoTotal - creditoComisiones - creditoEnvios - creditoGastos : 0;
+  const beneficio = saldoIva > 0 ? (saldoIva * n(cfg.beneficioIva)) / 100 : 0;
+  const ivaPagar = saldoIva - beneficio;
   const gananciaAntes = r.ganancia;
   const ganancias = 0; // el impuesto a las Ganancias no se cuenta: depende de la declaración anual
   return {
     mes, from, to, ventas: r.ventas, regimen: cfg.regimen,
-    debitoTotal, beneficio: debitoTotal - debito, debito,
+    debitoTotal, beneficio, debito, saldoIva,
     creditoComisiones, creditoEnvios, creditoEnviosEstimado, enviosEnGastos, creditoGastos, ivaPagar,
     iibb: r.iibb, ganancias, gananciaAntes, gananciaNeta: gananciaAntes - ganancias,
     estimadoEnDashboard: r.ivaPagar,

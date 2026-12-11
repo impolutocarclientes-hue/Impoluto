@@ -15,10 +15,10 @@ test("costo de un pedido: comisión sin cuotas para 1 unidad e IVA con beneficio
   const c = M.costoPedido(order(1, "2026-10-10", 1, 42990), costos, prods);
   assert.equal(c.mp, 42990 * 0.05);
   assert.equal(c.producto, 6500);
-  const debito = (42990 / 1.21) * 0.21 * 0.5;
-  // Crédito: comisión de MP y envío (Shopify factura desde el exterior: sin IVA).
+  const debito = (42990 / 1.21) * 0.21;
+  // Crédito: comisión de MP y envío (Shopify factura desde el exterior: sin IVA). El beneficio (50 %) va sobre el saldo.
   const credito = (c.mp / 1.21) * 0.21 + (2000 / 1.21) * 0.21;
-  assert.ok(Math.abs(c.ivaPagar - (debito - credito)) < 1e-6);
+  assert.ok(Math.abs(c.ivaPagar - (debito - credito) * 0.5) < 1e-6);
   // Ingresos brutos del responsable inscripto: sobre el precio sin IVA.
   assert.ok(Math.abs(c.iibb - (42990 / 1.21) * (costos.iibbPct / 100)) < 1e-6);
   assert.ok(Math.abs(c.margen - (42990 - 6500 - 2000 - c.mp - c.shopify - c.iibb - c.ivaPagar)) < 1e-6);
@@ -78,7 +78,7 @@ test("Mercado Pago: comisión real reemplaza la estimada y separa retenciones", 
   assert.equal(con.mp, 3000);
   assert.equal(con.mpReal.retenciones, 1000);
   const k = 0.21 / 1.21;
-  assert.ok(Math.abs((con.ganancia - sin.ganancia) - (sin.mp - 3000) * (1 - k)) < 1e-6);
+  assert.ok(Math.abs((con.ganancia - sin.ganancia) - (sin.mp - 3000) * (1 - k * 0.5)) < 1e-6); // el crédito de IVA rinde la mitad: el beneficio (50 %) va sobre el saldo
   const serie = M.serieDiaria({ ...base, orders: M.vincularPagos([o1], [pay]), pays: [pay] }, "2026-10-10", "2026-10-10");
   assert.ok(Math.abs(serie[0].ganancia - con.ganancia) < 1e-6);
   const lib = M.mpALiberar([pay], "2026-10-12T00:00:00Z");
@@ -272,7 +272,7 @@ test("envío que paga el cliente: IVA de venta (con beneficio) y crédito por la
   const con = M.costoPedido(order(5, "2026-10-10", 1, 42990 + 13450, { ship: 13450 }), costos, prods);
   assert.equal(con.venta, sin.venta);
   const ivaEnvio = (13450 / 1.21) * 0.21;
-  assert.ok(Math.abs(con.ivaDebito - sin.ivaDebito - ivaEnvio * 0.5) < 1e-6);
+  assert.ok(Math.abs(con.ivaDebito - sin.ivaDebito - ivaEnvio) < 1e-6);
   // La comisión de MP también cobra sobre el envío; descontando eso, el envío deja medio IVA a favor.
   const difMp = (con.mp - sin.mp) / 1.21 * 0.21;
   assert.ok(Math.abs(con.ivaCredito - sin.ivaCredito - ivaEnvio - difMp) < 1e-6);

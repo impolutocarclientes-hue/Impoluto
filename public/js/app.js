@@ -540,11 +540,11 @@ function viewImpuestos() {
   const rows = ri ? [
     [(rango ? "Ventas del período" : "Ventas del mes") + " (con IVA)", t.ventas, ""],
     ["IVA de venta (21 % contenido)", t.debitoTotal, "(Ventas + envíos que pagó el cliente) ÷ 1,21 × 0,21."],
-    [`Beneficio de IVA (${nn(cfg().beneficioIva)} %)`, -t.beneficio, "La parte del IVA de venta que no pagás por el beneficio."],
-    ["IVA de venta que pagás", t.debito, ""],
-    ["IVA de comisiones (Mercado Pago)", -t.creditoComisiones, "Te lo facturan: lo descontás."],
+    ["IVA de comisiones (Mercado Pago)", -t.creditoComisiones, "Te lo facturan: lo descontás (comisión y costo de las cuotas)."],
     ["IVA de envíos (Andreani)", -t.creditoEnvios, t.enviosEnGastos ? `Ya está adentro del IVA de las facturas de Senyfull que cargaste como gasto: no se cuenta dos veces (estimado por pedido: ${money(t.creditoEnviosEstimado)}).` : "Envíos gratis y los que pagó el cliente: vienen con factura. Cuando cargues las facturas de Senyfull como gasto con Factura A, se usa ese IVA en vez de este estimado."],
     ["IVA de gastos con Factura A", -t.creditoGastos, "Sale de los gastos que cargaste con Factura A en " + (rango ? "estas fechas." : "este mes.")],
+    ["Saldo de IVA", t.saldoIva, "IVA de venta − IVA de compras."],
+    [`Beneficio de IVA (${nn(cfg().beneficioIva)} % del saldo)`, -t.beneficio, "La parte del saldo que no pagás por el beneficio."],
     ["IVA a pagar", t.ivaPagar, t.ivaPagar < 0 ? "Negativo = saldo a favor para el mes que viene." : ""],
   ] : [["Ventas del mes", t.ventas, ""], ["IVA", 0, "En monotributo no pagás IVA aparte: va en la cuota."]];
   h += block("iva", "IVA · " + titulo, `<div class="tbl-wrap"><table class="tbl"><tbody>${rows.map(([l, v, n], i) => `<tr${i === rows.length - 1 ? ' style="font-weight:600"' : ""}><td>${esc(l)}${n ? ` <span class="muted small">· ${esc(n)}</span>` : ""}</td><td class="r">${money(v)}</td></tr>`).join("")}</tbody></table></div>`);
