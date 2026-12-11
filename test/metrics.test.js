@@ -353,3 +353,13 @@ test("Meta pagado por un socio antes de «metaCajaDesde» no sale de la caja", (
   assert.ok(conCorte > sinCorte);
   assert.ok(Math.abs(conCorte - sinCorte * 0.5) < 1);
 });
+
+test("pedidos a reembolsar: dejan de ser venta y su cobro sale de la caja", () => {
+  const o = { id: "1", n: "#1632", c: "2026-12-09T15:00:00Z", p: "2026-12-09T15:00:00Z", f: "PAID", tot: 65990, ship: 0, ref: 0, li: [], g: "Mercado Pago", _mp: { id: "p1" } };
+  const p = { id: "p1", st: "approved", monto: 65990, neto: 60000, op: "regular_payment", desc: "Compra en Impoluto", a: "2026-12-09T15:00:01Z", c: "2026-12-09T15:00:01Z", rel: "2026-12-09T15:00:01Z" };
+  const r = M.aplicarAReembolsar([o], [p], ["1632"]);
+  assert.equal(M.estado(r.orders[0]), "devuelto");
+  assert.equal(r.pays[0].st, "refunded");
+  const sin = M.aplicarAReembolsar([o], [p], []);
+  assert.equal(M.estado(sin.orders[0]), "pagado");
+});

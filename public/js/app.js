@@ -90,7 +90,9 @@ function gastosMetaAuto() {
 }
 // Los automáticos de Meta que borraste del tracker no se muestran ni se suman como gasto.
 const gastosTodos = () => [...S.gastos.filter((g) => g.catId !== "meta" || !(S.data && S.data.ads && S.data.ads.length)), ...gastosMetaAuto().filter((g) => !(S.gastosOcultos && S.gastosOcultos.has(g.id)))];
-const ctx = () => ({ orders: S.data.orders, ads: S.data.ads, meta: S.data.meta, pays: S.data.pays || [], costos: costosVivos(), prods: S.prods, gastos: gastosTodos(), movs: S.movs, stockMovs: S.stockMovs || [], fifo: S.fifo });
+const aReembolsar = () => (Array.isArray(S.app.aReembolsar) ? S.app.aReembolsar : []);
+const ctx = () => { const ar = M.aplicarAReembolsar(S.data.orders, S.data.pays || [], aReembolsar()); return ctxBase(ar.orders, ar.pays); };
+const ctxBase = (orders, pays) => ({ orders, ads: S.data.ads, meta: S.data.meta, pays, costos: costosVivos(), prods: S.prods, gastos: gastosTodos(), movs: S.movs, stockMovs: S.stockMovs || [], fifo: S.fifo });
 const money = (v) => (S.cur === "USD" ? usd(nn(v) / nn(cfg().dolar || 1)) : ars(v));
 
 function rangeOf(p) {
@@ -298,7 +300,7 @@ function resumenHTML(r, p, serie) {
   if (r.pagados) frases.push(`<span class="dot"></span>Cada pedido te deja <b>${money(r.aov)}</b> en promedio y se llevan <b>${x2(r.unidadesPorPedido).replace(",00", "")}</b> unidades.`);
   if (r.pendientes.n + r.vencidos.n) frases.push(`${ok(false)}Quedaron <b>${money(r.pendientes.monto + r.vencidos.monto)}</b> sin cobrar en ${int(r.pendientes.n + r.vencidos.n)} pedidos (pendientes o vencidos).`);
   if (r.mpReal) {
-    const lib = M.mpALiberar(S.data.pays);
+    const lib = M.mpALiberar(c.pays);
     frases.push(`<span class="dot"></span>Mercado Pago te cobró <b>${pct(r.mpReal.pct)}</b> de comisión real${r.mpReal.retenciones ? ` y te retuvo <b>${money(r.mpReal.retenciones)}</b> de impuestos (a cuenta, no es costo)` : ""}.${lib && lib.total ? ` Tenés <b>${money(lib.total)}</b> por liberar.` : ""}`);
   }
   const top = M.ofertas(ctx(), S.from, S.to).filter((o) => o.pedidos >= 3).sort((a, b) => b.antes - a.antes)[0];
@@ -473,7 +475,15 @@ function viewCaja() {
   const cj = M.caja(c, today, 10, CAJA);
   const saldo = M.conciliacion(c, today, nn(S.app.saldoInicial), CAJA).caja.total; // solo cobros de pedidos de Impoluto (sin Mercado Libre ni otras tiendas de la misma cuenta)
   let h = `<div class="content" style="padding-top:14px">${banners()}<div class="cols"><div class="hero"><span class="muted">Los próximos 30 días <span class="tag">supuesto</span></span><span class="big ${cj.proy.neto < 0 ? "down" : ""}">${money(cj.proy.neto)}</span><p>te quedarían si vendés y gastás como en los últimos 14 días.</p><p class="muted small">Entraría ${money(cj.proy.entra)} · saldría ${money(cj.proy.sale)}</p></div>
-    <div class="grid">${card({ label: "Caja hoy", tip: "Saldo inicial + lo cobrado (ya sin comisiones) + aportes − gastos que pagó la caja − anuncios − retiros.", value: money(saldo), tone: saldo < 0 ? "bad" : "", src: "mix" })}${card({ label: "Esta semana", value: money(cj.semanas[0].neto), sub: `Entró ${money(cj.semanas[0].entro)} · salió ${money(cj.semanas[0].salio)}`, src: "mix" })}${(() => { const lib = M.mpALiberar(S.data.pays); return lib ? card({ label: "Por liberar en Mercado Pago", tip: "Cobros aprobados que Mercado Pago todavía no te liberó. Entran a la caja el día que se liberan.", value: money(lib.total), sub: lib.porDia.length ? lib.porDia.slice(0, 3).map((x) => `${shortDate(x.d)}: ${money(x.v)}`).join(" · ") : "nada pendiente", src: "mix" }) : ""; })()}</div></div>`;
+    <div class="grid">${card({ label: "Caja hoy", tip: "Saldo inicial + lo cobrado (ya sin comisiones) + aportes − gastos que pagó la caja − anuncios − retiros.", value: money(saldo), tone: saldo < 0 ? "bad" : "", src: "mix" })}${card({ label: "Esta semana", value: money(cj.semanas[0].neto), sub: `Entró ${money(cj.semanas[0].entro)} · salió ${money(cj.semanas[0].salio)}`, src: "mix" })}${(() => { const lib = M.mpALiberar(c.pays); return lib ? card({ label: "Por liberar en Mercado Pago", tip: "Cobros aprobados que Mercado Pago todavía no te liberó. Entran a la caja el día que se liberan.", value: money(lib.total), sub: lib.porDia.length ? lib.porDia.slice(0, 3).map((x) => `${shortDate(x.d)}: ${money(x.v)}`).join(" · ") : "nada pendiente", src: "mix" }) : ""; })()}</div></div>`;
+  {
+    const ars = aReembolsar(), byN = {}; S.data.orders.forEach((o) => (byN[String(o.n).replace(/\D/g, "")] = o));
+    const filas = ars.map((x) => byN[String(x)]).filter(Boolean);
+    const tot = filas.reduce((a, o) => a + nn(o.tot), 0);
+    h += block("areemb", "Reembolsos a hacer", `<p class="note" style="margin:-4px 0 10px">Pedidos que vas a reembolsar: ya se restan de las ventas y de la caja (sale lo que Mercado Pago te había depositado; la comisión te la devuelve). Poné uno o varios números separados por coma.</p>
+      <div class="actions"><input class="in" id="ar-nums" placeholder="ej: 1632, 1633" style="max-width:260px"><button class="ctl pri" data-act="ar-add">Agregar</button></div>
+      ${filas.length ? `<div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><thead><tr><th>Pedido</th><th>Fecha</th><th>Cliente</th><th class="r">Monto</th><th></th></tr></thead><tbody>${filas.map((o) => `<tr><td>${esc(o.n)}</td><td>${shortDate(M.dayOf(o.c))}</td><td>${esc(o.cliente || "")}</td><td class="r">${money(o.tot)}</td><td class="r"><button class="ctl" style="padding:2px 8px" data-act="ar-del" data-id="${esc(String(o.n).replace(/\D/g, ""))}">Quitar</button></td></tr>`).join("")}<tr><td colspan="3"><b>Total</b></td><td class="r"><b>${money(tot)}</b></td><td></td></tr></tbody></table></div>` : ""}`);
+  }
   h += block("semanas", "Semana por semana", `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Semana</th><th class="r">Ventas cobradas</th><th class="r">Comisiones</th><th class="r">Aportes</th><th class="r">Gastos de la caja</th><th class="r">Anuncios</th><th class="r">Retiros</th><th class="r">Neto</th></tr></thead><tbody>
     ${cj.semanas.map((w, i) => `<tr><td>${i === 0 ? "Esta semana" : i === 1 ? "La semana pasada" : shortDate(w.desde) + " al " + shortDate(w.hasta)}</td><td class="r">${money(w.det.ventas)}</td><td class="r">${w.det.comisiones ? "−" + money(w.det.comisiones) : "–"}</td><td class="r">${w.det.aportes ? money(w.det.aportes) : "–"}</td><td class="r">${w.det.gastos ? "−" + money(w.det.gastos) : "–"}</td><td class="r">${w.det.anuncios ? "−" + money(w.det.anuncios) : "–"}</td><td class="r">${w.det.retiros ? "−" + money(w.det.retiros) : "–"}</td><td class="r ${w.neto < 0 ? "down" : "up"}"><b>${money(w.neto)}</b></td></tr>`).join("")}</tbody></table></div>
     <p class="note" style="margin-top:8px">Cómo se arma: entra ${S.data.pays && S.data.pays.length ? "lo que Mercado Pago te libera (neto, el día que se libera) y las ventas por transferencia" : "lo que cobrás en Shopify (suponiendo que Mercado Pago acredita al toque) ya sin comisiones"}, más los aportes. Sale lo que pagó la caja (gastos cargados con "pagó: ${CAJA}"), los anuncios de Meta${cfg().metaPaga === "Caja" ? "" : " (no: los paga " + esc(cfg().metaPaga) + ")"} y los retiros. Los impuestos no salen acá hasta que los cargues como gasto cuando los pagás.</p>`);
@@ -1075,6 +1085,8 @@ document.addEventListener("click", async (e) => {
       const g = gastosTodos().find((x) => x.id === d.id); if (!g) return;
       openModal(`<h2>¿Borrar este gasto?</h2><p>${esc(g.fecha.slice(8))}/${esc(g.fecha.slice(5, 7))} · ${esc(g.concepto || catOf(g).name)} · <b>${money(g.monto)}</b></p>${g.auto ? '<p class="note">Es el gasto de Meta de ese día: deja de aparecer y de sumarse en el tracker. Se puede volver a mostrar desde abajo de la lista.</p>' : '<p class="note">Se borra del tracker, la caja y el IVA.</p>'}<div class="actions"><button class="ctl" data-act="close">Cancelar</button><button class="ctl pri" data-act="${g.auto ? "g-ocultar" : "g-del"}" data-id="${esc(g.id)}">Borrar</button></div>`);
     }
+    else if (act === "ar-add") { const nums = ($("#ar-nums").value || "").split(/[\s,;]+/).map((x) => x.replace(/\D/g, "")).filter(Boolean); if (!nums.length) return; const next = [...new Set([...aReembolsar().map(String), ...nums])]; await db.doc("config/app").set({ ...S.app, aReembolsar: next }); toast(nums.length + " pedido" + (nums.length > 1 ? "s" : "") + " a reembolsar"); }
+    else if (act === "ar-del") { await db.doc("config/app").set({ ...S.app, aReembolsar: aReembolsar().map(String).filter((x) => x !== d.id) }); toast("Quitado"); }
     else if (act === "g-ocultar") { await db.doc("gastosOcultos/" + d.id).set({ at: new Date().toISOString() }); closeModal(); toast("Gasto borrado del tracker"); }
     else if (act === "g-restaurar") { await Promise.all([...(S.gastosOcultos || [])].map((id) => db.doc("gastosOcultos/" + id).delete())); toast("Se volvieron a mostrar los gastos de Meta"); }
     else if (act === "m-save") await saveMov(d.id);

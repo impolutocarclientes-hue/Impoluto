@@ -230,6 +230,22 @@ export function marcarReembolsosMp(orders, pays) {
   });
 }
 
+// Reembolsos que todavía no hiciste pero ya decidiste («a reembolsar»): se cuentan como si ya estuvieran hechos.
+// El pedido pasa a devuelto y su cobro de Mercado Pago a devuelto (al devolver, Mercado Pago reintegra la comisión:
+// de la caja sale lo que te había depositado). Cuando el reembolso real llega, el resultado es el mismo.
+export function aplicarAReembolsar(orders, pays, numeros) {
+  const set = new Set((numeros || []).map((x) => String(x).replace(/\D/g, "")).filter(Boolean));
+  if (!set.size) return { orders, pays };
+  const payIds = new Set();
+  const os = orders.map((o) => {
+    if (!set.has(String(o.n || "").replace(/\D/g, "")) || estado(o) !== "pagado") return o;
+    if (o._mp) payIds.add(String(o._mp.id));
+    return { ...o, f: "REFUNDED", ref: n(o.tot), _aReembolsar: true, _mp: undefined };
+  });
+  const ps = payIds.size ? (pays || []).map((p) => (payIds.has(String(p.id)) ? { ...p, st: "refunded", sd: "a_reembolsar", devuelto: n(p.monto) } : p)) : pays;
+  return { orders: os, pays: ps };
+}
+
 // Vincula cada pedido de Shopify con su cobro de Mercado Pago (mismo monto, pocos minutos de diferencia).
 export function vincularPagos(orders, pays) {
   if (!pays || !pays.length) return orders;
